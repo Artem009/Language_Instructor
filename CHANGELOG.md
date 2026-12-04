@@ -1,0 +1,18 @@
+# Changelog
+
+Усі помітні зміни проєкту описуються в цьому файлі.
+Формат базується на [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/).
+
+## [Unreleased]
+
+### Додано
+
+- **Docker Compose з Postgres 17** (`64eeadb`): база для розробки на порту 5432 (дані у volume `db_data`) і окрема тестова база на 5433 (профіль `test`, дані в пам'яті). Налаштування через `.env`, шаблон у `.env.example`, `.env` у `.gitignore`.
+- **Backend на FastAPI з health-чеком** (`4cd75cd`): `GET /health` повертає `OK` зі статусом 200.
+- **Підключення до БД через SQLAlchemy 2** (`5696e29`): async-рушій з asyncpg, фабрика сесій, залежність `get_db`, закриття пулу при зупинці. Ендпоінт `GET /health/db` перевіряє зв'язок з базою.
+- **Модульна архітектура за зразком Nest.js** (`b9a8e0d`): `app/core` (конфіг, база) і `app/modules/<назва>` (router, service, models, schemas).
+- **Alembic і міграція таблиці `users`** (`23a422b`): колонки `id`, `name`, `email` (унікальний), `password` (лише хеш).
+- **Реєстрація `POST /users/register`** (`dc47b54`): валідація email і пароля (8–128 символів), хешування Argon2id, відповідь `201` без пароля, `409` для зайнятого email.
+- **Міграція таблиці `sessions`** (`961d0ea`): `id` (випадковий UUID, він же ідентифікатор сесії), `user_id` (зовнішній ключ на `users`, каскадне видалення), `created_at`, `expires_at`.
+- **Сервіс сесій** (`d0edc00`): `create_session` і `delete_session`; термін дії задається `SESSION_TTL_DAYS` (за замовчуванням 30 днів). Додано реєстр моделей `app/models.py`.
+- **Логін `POST /users/login`** (`77dbeaf`): перевірка пароля, створення сесії, відповідь `{"access_token": "..."}` з JWT (HS256), у якому лише id сесії. Без cookies. `401` з однаковим повідомленням для неправильного email чи пароля. Потрібен `JWT_SECRET` у `.env`.
