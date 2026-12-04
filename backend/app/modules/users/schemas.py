@@ -26,3 +26,17 @@ class UserRead(BaseModel):
     id: int
     name: str
     email: EmailStr
+
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def lower_email(cls, v: str) -> str:
+        return v.lower()
+
+
+class TokenResponse(BaseModel):
+    access_token: str
