@@ -21,7 +21,7 @@ backend/app/
     database.py        # SQLAlchemy 2 (async + asyncpg), get_db
   modules/
     health/router.py   # /health і /health/db
-    users/models.py    # таблиця users: id, name, email, password (хеш)
+    users/             # POST /users/register; таблиця users: id, name, email, password (хеш argon2)
     <name>/            # новий модуль: router.py, service.py, models.py, schemas.py
 ```
 
