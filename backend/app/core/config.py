@@ -3,7 +3,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # .env лежить у корені репозиторію (поруч з docker-compose.yml)
-ROOT_ENV = Path(__file__).resolve().parent.parent / ".env"
+ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 
 
 class Settings(BaseSettings):

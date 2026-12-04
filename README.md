@@ -8,10 +8,23 @@
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn main:app --reload     # http://localhost:8000/health -> OK
+uvicorn app.main:app --reload # http://localhost:8000/health -> OK
 ```
 
-Підключення до БД (SQLAlchemy 2, async + asyncpg) налаштоване в `backend/db.py`; URL береться з `DATABASE_URL` у кореневому `.env`. Перевірити зв'язок з базою: `http://localhost:8000/health/db` -> OK.
+Модульна структура (за зразком Nest.js):
+
+```
+backend/app/
+  main.py              # створює FastAPI і підключає router-и модулів
+  core/
+    config.py          # налаштування з кореневого .env
+    database.py        # SQLAlchemy 2 (async + asyncpg), get_db
+  modules/
+    health/router.py   # /health і /health/db
+    <name>/            # новий модуль: router.py, service.py, models.py, schemas.py
+```
+
+URL бази береться з `DATABASE_URL`. Перевірити зв'язок з базою: `http://localhost:8000/health/db` -> OK.
 
 ## Локальна база даних (Docker)
 
