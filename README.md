@@ -11,6 +11,8 @@ pip install -r requirements.txt
 uvicorn main:app --reload     # http://localhost:8000/health -> OK
 ```
 
+Підключення до БД (SQLAlchemy 2, async + asyncpg) налаштоване в `backend/db.py`; URL береться з `DATABASE_URL` у кореневому `.env`. Перевірити зв'язок з базою: `http://localhost:8000/health/db` -> OK.
+
 ## Локальна база даних (Docker)
 
 Потрібен Docker з Docker Compose.

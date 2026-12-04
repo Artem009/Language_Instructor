@@ -1,0 +1,25 @@
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# .env лежить у корені репозиторію (поруч з docker-compose.yml)
+ROOT_ENV = Path(__file__).resolve().parent.parent / ".env"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ROOT_ENV, extra="ignore")
+
+    database_url: str = "postgresql://app:app@localhost:5432/language_instructor"
+    sql_echo: bool = False
+
+    @property
+    def async_database_url(self) -> str:
+        """Той самий URL, але з async-драйвером asyncpg для SQLAlchemy."""
+        url = self.database_url
+        for prefix in ("postgresql://", "postgres://"):
+            if url.startswith(prefix):
+                return "postgresql+asyncpg://" + url[len(prefix):]
+        return url
+
+
+settings = Settings()
