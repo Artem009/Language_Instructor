@@ -11,6 +11,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql://app:app@localhost:5432/language_instructor"
     sql_echo: bool = False
+    session_ttl_days: int = 30
 
     @property
     def async_database_url(self) -> str:

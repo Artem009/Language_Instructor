@@ -35,7 +35,7 @@ alembic revision --autogenerate -m "опис змін"        # нова міг�
 alembic downgrade -1                                  # відкотити останню
 ```
 
-Нову модель треба імпортувати в `backend/migrations/env.py`, щоб autogenerate її побачив. Перевірити зв'язок з базою: `http://localhost:8000/health/db` -> OK.
+Нову модель треба додати в `backend/app/models.py` (реєстр усіх моделей), щоб її бачили Alembic і зовнішні ключі. Перевірити зв'язок з базою: `http://localhost:8000/health/db` -> OK.
 
 ## Локальна база даних (Docker)
 

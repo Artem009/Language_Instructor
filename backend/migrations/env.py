@@ -21,8 +21,7 @@ if config.config_file_name is not None:
 # from myapp import mymodel
 from app.core.config import settings
 from app.core.database import Base
-import app.modules.users.models  # noqa: F401  (реєструє моделі в Base.metadata)
-import app.modules.sessions.models  # noqa: F401
+import app.models  # noqa: F401  (реєструє всі моделі в Base.metadata)
 
 config.set_main_option("sqlalchemy.url", settings.async_database_url.replace("%", "%%"))
 target_metadata = Base.metadata

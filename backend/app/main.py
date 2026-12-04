@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+import app.models  # noqa: F401  (реєструє всі моделі)
 from app.core.database import engine
 from app.modules.health.router import router as health_router
 from app.modules.users.router import router as users_router
