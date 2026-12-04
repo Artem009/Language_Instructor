@@ -1,0 +1,42 @@
+# Локальна інфраструктура для розробки та тестів.
+# Запуск: docker compose up -d
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: li-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-language_instructor}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Окрема база для автотестів: дані в RAM (tmpfs), тож після перезапуску вона чиста.
+  db_test:
+    image: postgres:17-alpine
+    container_name: li-db-test
+    environment:
+      POSTGRES_USER: ${POSTGRES_TEST_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_TEST_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_TEST_DB:-language_instructor_test}
+    ports:
+      - "${POSTGRES_TEST_PORT:-5433}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    profiles: ["test"]
+
+volumes:
+  db_data:
