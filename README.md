@@ -2,6 +2,15 @@
 
 Застосунок для вивчення мов.
 
+## Backend (FastAPI)
+
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --reload     # http://localhost:8000/health -> OK
+```
+
 ## Локальна база даних (Docker)
 
 Потрібен Docker з Docker Compose.
