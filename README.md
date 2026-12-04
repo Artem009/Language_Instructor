@@ -21,10 +21,21 @@ backend/app/
     database.py        # SQLAlchemy 2 (async + asyncpg), get_db
   modules/
     health/router.py   # /health і /health/db
+    users/models.py    # таблиця users: id, name, email, password (хеш)
     <name>/            # новий модуль: router.py, service.py, models.py, schemas.py
 ```
 
-URL бази береться з `DATABASE_URL`. Перевірити зв'язок з базою: `http://localhost:8000/health/db` -> OK.
+URL бази береться з `DATABASE_URL`.
+
+Міграції (Alembic, з папки `backend`):
+
+```bash
+alembic upgrade head                                  # застосувати всі міграції
+alembic revision --autogenerate -m "опис змін"        # нова міграція після зміни моделей
+alembic downgrade -1                                  # відкотити останню
+```
+
+Нову модель треба імпортувати в `backend/migrations/env.py`, щоб autogenerate її побачив. Перевірити зв'язок з базою: `http://localhost:8000/health/db` -> OK.
 
 ## Локальна база даних (Docker)
 
