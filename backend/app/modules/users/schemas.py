@@ -40,3 +40,10 @@ class UserLogin(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
+
+
+class UserCredentials(BaseModel):
+    """Лише те, що потрібно для перевірки пароля: id і хеш пароля."""
+
+    id: int
+    password: str

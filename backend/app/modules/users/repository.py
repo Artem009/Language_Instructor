@@ -2,6 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.users.models import User
+from app.modules.users.schemas import UserCredentials, UserRead
 
 
 class UserRepository:
@@ -10,11 +11,23 @@ class UserRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def get_by_id(self, user_id: int) -> User | None:
-        return await self.db.get(User, user_id)
+    async def get_by_id(self, user_id: int) -> UserRead | None:
+        """Користувач без пароля: пароль навіть не вибирається з БД."""
+        row = (
+            await self.db.execute(
+                select(User.id, User.name, User.email).where(User.id == user_id)
+            )
+        ).one_or_none()
+        return UserRead(id=row.id, name=row.name, email=row.email) if row else None
 
-    async def get_by_email(self, email: str) -> User | None:
-        return await self.db.scalar(select(User).where(User.email == email))
+    async def get_password_by_email(self, email: str) -> UserCredentials | None:
+        """Лише id і хеш пароля (id потрібен, щоб після логіну створити сесію)."""
+        row = (
+            await self.db.execute(
+                select(User.id, User.password).where(User.email == email)
+            )
+        ).one_or_none()
+        return UserCredentials(id=row.id, password=row.password) if row else None
 
     async def add(self, user: User) -> User:
         """Додає користувача і робить flush, щоб отримати id (без commit)."""
