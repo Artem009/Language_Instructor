@@ -4,7 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.redis import get_redis
-from app.modules.sessions.dependencies import get_current_user
+from app.modules.sessions import service as sessions_service
+from app.modules.sessions.dependencies import get_current_session, get_current_user
+from app.modules.sessions.schemas import CurrentSession
 from app.modules.users import service
 from app.modules.users.schemas import TokenResponse, UserLogin, UserRead, UserRegister
 
@@ -35,3 +37,15 @@ async def login(
 @router.get("/me", response_model=UserRead)
 async def get_me(user: UserRead = Depends(get_current_user)):
     return user
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    current_session: CurrentSession = Depends(get_current_session),
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+) -> None:
+    """Завершує лише поточну сесію (ту, чий токен у запиті)."""
+    await sessions_service.delete_session(
+        db, redis=redis, session_id=current_session.session_id
+    )

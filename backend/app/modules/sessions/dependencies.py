@@ -11,7 +11,7 @@ from app.core.redis import get_redis
 from app.core.security import decode_access_token
 from app.modules.sessions.redis_repository import SessionRedisRepository
 from app.modules.sessions.repository import SessionRepository
-from app.modules.sessions.schemas import SessionCacheData
+from app.modules.sessions.schemas import CurrentSession, SessionCacheData
 from app.modules.users.redis_repository import UserRedisRepository
 from app.modules.users.repository import UserRepository
 from app.modules.users.schemas import UserRead
@@ -27,15 +27,15 @@ def _unauthorized() -> HTTPException:
     )
 
 
-async def get_current_user(
+async def get_current_session(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: AsyncSession = Depends(get_db),
     redis: Redis = Depends(get_redis),
-) -> UserRead:
-    """Залежність: Authorization: Bearer <JWT> -> сесія -> користувач.
+) -> CurrentSession:
+    """Залежність: Authorization: Bearer <JWT> -> перевірена поточна сесія.
     Спершу Redis, при промаху Postgres (і дозапис у Redis).
     401, якщо токена немає, він невалідний, сесії немає або вона прострочена."""
-    # ========================== GET CURRENT USER ==========================
+    # ========================== GET CURRENT SESSION ==========================
 
     # ===================== DECODE TOKEN =====================
     if credentials is None:
@@ -63,13 +63,25 @@ async def get_current_user(
             session_id=session_id, data=cached_session, expires_at=session.expires_at
         )
 
+    return CurrentSession(session_id=session_id, user_id=cached_session.user_id)
+
+
+async def get_current_user(
+    current_session: CurrentSession = Depends(get_current_session),
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+) -> UserRead:
+    """Залежність: поточна сесія -> користувач (без пароля).
+    Спершу Redis, при промаху Postgres (і дозапис у Redis)."""
+    # ========================== GET CURRENT USER ==========================
+
     # ===================== GET USER FROM REDIS =====================
     user_cache = UserRedisRepository(redis)
-    user = await user_cache.get(user_id=cached_session.user_id)
+    user = await user_cache.get(user_id=current_session.user_id)
 
     # ===================== ON MISS: GET USER FROM POSTGRES AND CACHE IT =====================
     if user is None:
-        user = await UserRepository(db).get_by_id(user_id=cached_session.user_id)
+        user = await UserRepository(db).get_by_id(user_id=current_session.user_id)
         if user is None:
             raise _unauthorized()
         # TTL до кінця найновішої сесії користувача

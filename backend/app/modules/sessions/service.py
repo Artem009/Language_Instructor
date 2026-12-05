@@ -1,10 +1,12 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.modules.sessions.models import Session
+from app.modules.sessions.redis_repository import SessionRedisRepository
 from app.modules.sessions.repository import SessionRepository
 
 
@@ -29,13 +31,20 @@ async def create_session(db: AsyncSession, *, user_id: int) -> Session:
     return session
 
 
-async def delete_session(db: AsyncSession, *, session_id: uuid.UUID) -> bool:
-    """Видаляє сесію. Повертає True, якщо вона існувала."""
+async def delete_session(
+    db: AsyncSession, *, redis: Redis, session_id: uuid.UUID
+) -> bool:
+    """Видаляє сесію з Postgres і її ключ li:session:{id} з Redis.
+    Ключ користувача li:user:{id} не чіпаємо: він згорить сам по TTL.
+    Повертає True, якщо сесія існувала."""
     # ========================== DELETE SESSION ==========================
 
-    # ===================== DELETE SESSION BY ID =====================
+    # ===================== DELETE SESSION FROM POSTGRES =====================
     deleted = await SessionRepository(db).delete(session_id=session_id)
-
-    # ===================== COMMIT AND RETURN RESULT =====================
     await db.commit()
+
+    # ===================== DELETE SESSION FROM REDIS =====================
+    await SessionRedisRepository(redis).delete(session_id=session_id)
+
+    # ===================== RETURN RESULT =====================
     return deleted
