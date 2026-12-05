@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 import app.models  # noqa: F401  (реєструє всі моделі)
 from app.core.database import engine
+from app.core.redis import redis_client
 from app.modules.health.router import router as health_router
 from app.modules.users.router import router as users_router
 
@@ -12,6 +13,7 @@ from app.modules.users.router import router as users_router
 async def lifespan(app: FastAPI):
     yield
     await engine.dispose()
+    await redis_client.aclose()
 
 
 app = FastAPI(title="Language Instructor API", lifespan=lifespan)

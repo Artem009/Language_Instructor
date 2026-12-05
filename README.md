@@ -19,6 +19,7 @@ backend/app/
   core/
     config.py          # налаштування з кореневого .env
     database.py        # SQLAlchemy 2 (async + asyncpg), get_db
+    redis.py           # клієнт Redis (redis.asyncio), get_redis
   modules/
     health/router.py   # /health і /health/db
     users/             # POST /users/register, POST /users/login (JWT лише з session id), GET /users/me; таблиця users: id, name, email, password (хеш argon2)

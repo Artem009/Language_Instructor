@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://app:app@localhost:5432/language_instructor"
     sql_echo: bool = False
     session_ttl_days: int = 30
+    redis_url: str = "redis://localhost:6379/0"
     # Обов'язковий: без JWT_SECRET у .env застосунок не запуститься.
     jwt_secret: str
 

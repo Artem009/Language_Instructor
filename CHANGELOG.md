@@ -18,6 +18,7 @@
 - **Логін `POST /users/login`** (`77dbeaf`): перевірка пароля, створення сесії, відповідь `{"access_token": "..."}` з JWT (HS256), у якому лише id сесії. Без cookies. `401` з однаковим повідомленням для неправильного email чи пароля. Потрібен `JWT_SECRET` у `.env`.
 - **Профіль `GET /users/me`**: повертає `id`, `name`, `email` поточного користувача (без пароля). Авторизація через `Authorization: Bearer <JWT>`; перевикористовувана залежність `get_current_user` (`app/modules/sessions/dependencies.py`) повертає `401`, якщо токена немає, він невалідний, сесії не існує або вона прострочена.
 - **Репозиторії** `UserRepository` (`get_by_id` повертає користувача без пароля (`UserRead`), `get_password_by_email` повертає лише `id` і хеш пароля (`UserCredentials`), `add`) і `SessionRepository` (`get`, `add`, `delete`) у файлах `repository.py` модулів users і sessions. Commit робить не репозиторій, а сервіс.
+- **Core-модуль Redis** (`app/core/redis.py`): спільний async-клієнт `redis.asyncio` з `REDIS_URL`, залежність `get_redis`, закриття з'єднання при зупинці застосунку. Ключів і репозиторіїв поки немає.
 
 ### Змінено
 
