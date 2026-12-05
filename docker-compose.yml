@@ -38,5 +38,22 @@ services:
       retries: 10
     profiles: ["test"]
 
+  redis:
+    image: redis:7-alpine
+    container_name: li-redis
+    restart: unless-stopped
+    # AOF: дані переживають перезапуск контейнера
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   db_data:
+  redis_data:

@@ -45,6 +45,7 @@ alembic downgrade -1                                  # відкотити ос�
 cp .env.example .env                          # один раз; за потреби змініть паролі
 docker compose up -d                          # база для розробки на localhost:5432
 docker compose --profile test up -d db_test   # тестова база на localhost:5433
+docker compose up -d redis                    # Redis на localhost:6379 (також стартує з docker compose up -d)
 ```
 
 - Дані основної бази зберігаються у volume `db_data`; тестова база тримає дані в пам'яті й чиста після кожного перезапуску.
