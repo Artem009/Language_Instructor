@@ -22,6 +22,9 @@ class InvalidCredentials(Exception):
 
 
 async def register_user(db: AsyncSession, data: UserRegister) -> UserRead:
+    # ========================== REGISTER ==========================
+
+    # ===================== SAVE USER WITH HASHED PASSWORD =====================
     try:
         user = await UserRepository(db).add(
             User(
@@ -34,17 +37,28 @@ async def register_user(db: AsyncSession, data: UserRegister) -> UserRead:
     except IntegrityError as exc:  # унікальний індекс на email
         await db.rollback()
         raise EmailAlreadyRegistered from exc
+
+    # ===================== RETURN USER WITHOUT PASSWORD =====================
     return UserRead(id=user.id, name=user.name, email=user.email)
 
 
 async def login_user(db: AsyncSession, data: UserLogin) -> str:
     """Перевіряє email і пароль, створює сесію, повертає JWT з її id."""
+    # ========================== LOGIN ==========================
+
+    # ===================== FIND PASSWORD BY EMAIL =====================
     credentials = await UserRepository(db).get_password_by_email(data.email)
+
+    # ===================== VERIFY PASSWORD =====================
     # Хеш перевіряємо завжди, навіть якщо користувача немає: однаковий час відповіді.
     password_ok = verify_password(
         data.password, credentials.password if credentials else DUMMY_PASSWORD_HASH
     )
     if credentials is None or not password_ok:
         raise InvalidCredentials
+
+    # ===================== CREATE SESSION =====================
     session = await create_session(db, credentials.id)
+
+    # ===================== RETURN JWT WITH SESSION ID =====================
     return create_access_token(str(session.id))
