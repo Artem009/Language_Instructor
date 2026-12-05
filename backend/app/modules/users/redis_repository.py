@@ -1,15 +1,15 @@
-from datetime import timedelta
+from datetime import datetime, timezone
 
 from redis.asyncio import Redis
 
-from app.core.config import settings
 from app.core.redis import KEY_PREFIX
 from app.modules.users.schemas import UserRead
 
 
 class UserRedisRepository:
     """Кеш користувачів у Redis: li:user:{user_id} -> UserRead (без пароля).
-    TTL = строк життя сесії (SESSION_TTL_DAYS)."""
+    TTL = до expires_at останньої сесії: кожен новий логін перезаписує ключ
+    і подовжує TTL, а коли всі сесії згорять, Redis сам прибере ключ."""
 
     def __init__(self, redis: Redis) -> None:
         self.redis = redis
@@ -18,12 +18,16 @@ class UserRedisRepository:
     def _key(user_id: int) -> str:
         return f"{KEY_PREFIX}:user:{user_id}"
 
-    async def set(self, *, user: UserRead) -> None:
-        await self.redis.set(
-            self._key(user.id),
-            user.model_dump_json(),
-            ex=timedelta(days=settings.session_ttl_days),
-        )
+    async def set(self, *, user: UserRead, expires_at: datetime) -> None:
+        # ========================== SET USER ==========================
+
+        # ===================== CALCULATE TTL UNTIL EXPIRATION =====================
+        ttl = int((expires_at - datetime.now(timezone.utc)).total_seconds())
+        if ttl <= 0:
+            return
+
+        # ===================== SAVE WITH TTL =====================
+        await self.redis.set(self._key(user.id), user.model_dump_json(), ex=ttl)
 
     async def get(self, *, user_id: int) -> UserRead | None:
         raw = await self.redis.get(self._key(user_id))

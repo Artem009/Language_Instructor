@@ -1,3 +1,4 @@
+from redis.asyncio import Redis
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -7,8 +8,11 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
+from app.modules.sessions.redis_repository import SessionRedisRepository
+from app.modules.sessions.schemas import SessionCacheData
 from app.modules.sessions.service import create_session
 from app.modules.users.models import User
+from app.modules.users.redis_repository import UserRedisRepository
 from app.modules.users.repository import UserRepository
 from app.modules.users.schemas import UserLogin, UserRead, UserRegister
 
@@ -42,8 +46,9 @@ async def register_user(db: AsyncSession, *, data: UserRegister) -> UserRead:
     return UserRead(id=user.id, name=user.name, email=user.email)
 
 
-async def login_user(db: AsyncSession, *, data: UserLogin) -> str:
-    """Перевіряє email і пароль, створює сесію, повертає JWT з її id."""
+async def login_user(db: AsyncSession, *, redis: Redis, data: UserLogin) -> str:
+    """Перевіряє email і пароль, створює сесію (Postgres + кеш у Redis),
+    повертає JWT з її id."""
     # ========================== LOGIN ==========================
 
     # ===================== FIND PASSWORD BY EMAIL =====================
@@ -59,6 +64,19 @@ async def login_user(db: AsyncSession, *, data: UserLogin) -> str:
 
     # ===================== CREATE SESSION =====================
     session = await create_session(db, user_id=credentials.id)
+
+    # ===================== GET USER WITHOUT PASSWORD =====================
+    user = await UserRepository(db).get_by_id(user_id=credentials.id)
+
+    # ===================== CACHE SESSION IN REDIS =====================
+    await SessionRedisRepository(redis).set(
+        session_id=session.id,
+        data=SessionCacheData(user_id=credentials.id),
+        expires_at=session.expires_at,
+    )
+
+    # ===================== CACHE USER IN REDIS (REFRESH TTL) =====================
+    await UserRedisRepository(redis).set(user=user, expires_at=session.expires_at)
 
     # ===================== RETURN JWT WITH SESSION ID =====================
     return create_access_token(str(session.id))
