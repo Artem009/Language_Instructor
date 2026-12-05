@@ -1,6 +1,7 @@
 import uuid
+from datetime import datetime
 
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.sessions.models import Session
@@ -14,6 +15,12 @@ class SessionRepository:
 
     async def get(self, *, session_id: uuid.UUID) -> Session | None:
         return await self.db.get(Session, session_id)
+
+    async def get_latest_expires_at(self, *, user_id: int) -> datetime | None:
+        """Найпізніший expires_at серед сесій користувача (None, якщо сесій немає)."""
+        return await self.db.scalar(
+            select(func.max(Session.expires_at)).where(Session.user_id == user_id)
+        )
 
     async def add(self, *, session: Session) -> Session:
         """Додає сесію і робить flush, щоб отримати id (без commit)."""
