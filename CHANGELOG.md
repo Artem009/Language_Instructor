@@ -19,6 +19,7 @@
 - **Профіль `GET /users/me`**: повертає `id`, `name`, `email` поточного користувача (без пароля). Авторизація через `Authorization: Bearer <JWT>`; перевикористовувана залежність `get_current_user` (`app/modules/sessions/dependencies.py`) повертає `401`, якщо токена немає, він невалідний, сесії не існує або вона прострочена.
 - **Репозиторії** `UserRepository` (`get_by_id` повертає користувача без пароля (`UserRead`), `get_password_by_email` повертає лише `id` і хеш пароля (`UserCredentials`), `add`) і `SessionRepository` (`get`, `add`, `delete`) у файлах `repository.py` модулів users і sessions. Commit робить не репозиторій, а сервіс.
 - **Core-модуль Redis** (`app/core/redis.py`): спільний async-клієнт `redis.asyncio` з `REDIS_URL`, залежність `get_redis`, закриття з'єднання при зупинці застосунку. Ключів і репозиторіїв поки немає.
+- **Redis-репозиторії** `SessionRedisRepository` (`sessions/redis_repository.py`) і `UserRedisRepository` (`users/redis_repository.py`), лише `set` / `get` / `delete`. Ключі: `li:session:{session_id}` -> об'єкт `{"user_id": N}` (схема `SessionCacheData`, розширювана), `li:user:{user_id}` -> дані користувача без пароля (`UserRead`). TTL сесії рахується до її `expires_at`, TTL користувача = `SESSION_TTL_DAYS`. Поки ніде не підключені.
 
 ### Змінено
 
