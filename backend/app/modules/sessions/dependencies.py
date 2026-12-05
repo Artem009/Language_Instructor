@@ -7,8 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import decode_access_token
-from app.modules.sessions.models import Session
-from app.modules.users.models import User
+from app.modules.sessions.repository import SessionRepository
+from app.modules.users.repository import UserRepository
+from app.modules.users.schemas import UserRead
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -24,7 +25,7 @@ def _unauthorized() -> HTTPException:
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: AsyncSession = Depends(get_db),
-) -> User:
+) -> UserRead:
     """Залежність: Authorization: Bearer <JWT> -> сесія з БД -> користувач.
     401, якщо токена немає, він невалідний, сесії немає або вона прострочена."""
     if credentials is None:
@@ -38,11 +39,11 @@ async def get_current_user(
     if session_id is None:
         raise _unauthorized()
 
-    session = await db.get(Session, session_id)
+    session = await SessionRepository(db).get(session_id)
     if session is None or session.expires_at <= datetime.now(timezone.utc):
         raise _unauthorized()
 
-    user = await db.get(User, session.user_id)
+    user = await UserRepository(db).get_by_id(session.user_id)
     if user is None:
         raise _unauthorized()
     return user

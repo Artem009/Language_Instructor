@@ -17,4 +17,8 @@
 - **Сервіс сесій** (`d0edc00`): `create_session` і `delete_session`; термін дії задається `SESSION_TTL_DAYS` (за замовчуванням 30 днів). Додано реєстр моделей `app/models.py`.
 - **Логін `POST /users/login`** (`77dbeaf`): перевірка пароля, створення сесії, відповідь `{"access_token": "..."}` з JWT (HS256), у якому лише id сесії. Без cookies. `401` з однаковим повідомленням для неправильного email чи пароля. Потрібен `JWT_SECRET` у `.env`.
 - **Профіль `GET /users/me`**: повертає `id`, `name`, `email` поточного користувача (без пароля). Авторизація через `Authorization: Bearer <JWT>`; перевикористовувана залежність `get_current_user` (`app/modules/sessions/dependencies.py`) повертає `401`, якщо токена немає, він невалідний, сесії не існує або вона прострочена.
-- **Репозиторії** `UserRepository` (`get_by_id` повертає користувача без пароля (`UserRead`), `get_password_by_email` повертає лише `id` і хеш пароля (`UserCredentials`), `add`) і `SessionRepository` (`get`, `add`, `delete`) у файлах `repository.py` модулів users і sessions. Commit робить не репозиторій, а сервіс. Поки ніде не підключені: сервіси й залежності працюють як раніше.
+- **Репозиторії** `UserRepository` (`get_by_id` повертає користувача без пароля (`UserRead`), `get_password_by_email` повертає лише `id` і хеш пароля (`UserCredentials`), `add`) і `SessionRepository` (`get`, `add`, `delete`) у файлах `repository.py` модулів users і sessions. Commit робить не репозиторій, а сервіс.
+
+### Змінено
+
+- **Доступ до БД лише через репозиторії** (правило проєкту): `users/service.py`, `sessions/service.py` і `sessions/dependencies.py` більше не звертаються до SQLAlchemy напряму, а викликають `UserRepository` / `SessionRepository`. Сервіси лише керують транзакцією (`commit`/`rollback`). `get_current_user` тепер повертає `UserRead` (без пароля). Поведінка API не змінилася.
