@@ -22,6 +22,7 @@
 - **Redis-репозиторії** `SessionRedisRepository` (`sessions/redis_repository.py`) і `UserRedisRepository` (`users/redis_repository.py`), лише `set` / `get` / `delete`. Ключі: `li:session:{session_id}` -> об'єкт `{"user_id": N}` (схема `SessionCacheData`, розширювана), `li:user:{user_id}` -> дані користувача без пароля (`UserRead`). TTL обох ключів рахується до `expires_at` сесії.
 - **Міграція таблиці `rooms`**: `id` (integer), `title` (до 200 символів), `created_at` (з часовим поясом, за замовчуванням `now()`). Модель у `app/modules/rooms/models.py`, зареєстрована в `app/models.py`.
 - **Міграція таблиці `room_members`** (many-to-many users ↔ rooms): `room_id` (FK на `rooms`, каскадне видалення), `user_id` (FK на `users`, каскадне видалення, окремий індекс), `joined_at` (з часовим поясом, `now()`), складений первинний ключ `(room_id, user_id)`. Модель в окремому модулі `app/modules/room_members/`.
+- **Модуль rooms** (`schemas.py`, `repository.py`, `service.py`): схеми `RoomCreate` / `RoomRead`, `RoomRepository` (`get_by_id`, `add`), сервіси `create_room` і `get_room`. Ендпоінтів поки немає; список кімнат користувача буде в модулі room_members (пункт 1.4).
 
 ### Змінено
 
