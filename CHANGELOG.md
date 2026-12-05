@@ -26,6 +26,7 @@
 - **Модуль room_members** (`repository.py`, `service.py`): `RoomMemberRepository` (`add` через `ON CONFLICT DO NOTHING`, `exists`, `get_rooms_by_user_id`), сервіси `add_member` (повторне додавання не дає помилки, повертає `False`; неіснуюча кімната чи користувач дає `RoomOrUserNotFound`), `is_member`, `get_user_rooms` (список `RoomRead`, найновіші першими). Ендпоінтів поки немає.
 - **Міграція таблиці `messages`**: `id`, `room_id` (FK на `rooms`, каскадне видалення), `user_id` (FK на `users`, каскадне видалення, індекс), `content` (text), `created_at` (з часовим поясом, `now()`). Індекс `(room_id, created_at)` для історії кімнати. Полів для AI поки немає. Модель у `app/modules/messages/models.py`.
 - **Модуль messages** (`schemas.py`, `repository.py`, `service.py`): `MessageCreate` / `MessageRead`, `MessageRepository` (`add`, `get_last_by_room_id`), сервіси `create_message` і `get_room_messages` (останні N повідомлень у хронологічному порядку, за замовчуванням 50, максимум 200). Обидва сервіси перевіряють, що користувач є учасником кімнати, інакше `NotRoomMember`. Ендпоінтів і AI поки немає.
+- **Модуль ai** (`app/modules/ai/`): сервіс `generate_reply(messages=..., system=...)` надсилає діалог моделі Claude Haiku 5.5 (`claude-haiku-5-5`) через LangChain (`langchain-anthropic`, `ChatAnthropic`) і повертає текст відповіді. Ключ у `ANTHROPIC_API_KEY` (порожній у `.env.example`), модель у `AI_MODEL`. Без ключа `AIKeyNotConfigured`, помилка API дає `AIRequestFailed`. Ендпоінтів і промптів поки немає.
 
 ### Змінено
 

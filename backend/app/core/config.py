@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     sql_echo: bool = False
     session_ttl_days: int = 30
     redis_url: str = "redis://localhost:6379/0"
+    # Ключ Anthropic: порожній дозволено, застосунок стартує; AI-запит без ключа дасть помилку.
+    anthropic_api_key: str = ""
+    ai_model: str = "claude-haiku-5-5"
+    ai_max_tokens: int = 4096
     # Обов'язковий: без JWT_SECRET у .env застосунок не запуститься.
     jwt_secret: str
 
