@@ -20,6 +20,7 @@
 - **Репозиторії** `UserRepository` (`get_by_id` повертає користувача без пароля (`UserRead`), `get_password_by_email` повертає лише `id` і хеш пароля (`UserCredentials`), `add`) і `SessionRepository` (`get`, `add`, `delete`) у файлах `repository.py` модулів users і sessions. Commit робить не репозиторій, а сервіс.
 - **Core-модуль Redis** (`app/core/redis.py`): спільний async-клієнт `redis.asyncio` з `REDIS_URL`, залежність `get_redis`, закриття з'єднання при зупинці застосунку. Ключів і репозиторіїв поки немає.
 - **Redis-репозиторії** `SessionRedisRepository` (`sessions/redis_repository.py`) і `UserRedisRepository` (`users/redis_repository.py`), лише `set` / `get` / `delete`. Ключі: `li:session:{session_id}` -> об'єкт `{"user_id": N}` (схема `SessionCacheData`, розширювана), `li:user:{user_id}` -> дані користувача без пароля (`UserRead`). TTL обох ключів рахується до `expires_at` сесії.
+- **Міграція таблиці `rooms`**: `id` (integer), `title` (до 200 символів), `created_at` (з часовим поясом, за замовчуванням `now()`). Модель у `app/modules/rooms/models.py`, зареєстрована в `app/models.py`.
 
 ### Змінено
 
