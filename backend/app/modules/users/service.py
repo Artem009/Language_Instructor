@@ -21,13 +21,13 @@ class InvalidCredentials(Exception):
     pass
 
 
-async def register_user(db: AsyncSession, data: UserRegister) -> UserRead:
+async def register_user(db: AsyncSession, *, data: UserRegister) -> UserRead:
     # ========================== REGISTER ==========================
 
     # ===================== SAVE USER WITH HASHED PASSWORD =====================
     try:
         user = await UserRepository(db).add(
-            User(
+            user=User(
                 name=data.name,
                 email=data.email,
                 password=hash_password(data.password),
@@ -42,12 +42,12 @@ async def register_user(db: AsyncSession, data: UserRegister) -> UserRead:
     return UserRead(id=user.id, name=user.name, email=user.email)
 
 
-async def login_user(db: AsyncSession, data: UserLogin) -> str:
+async def login_user(db: AsyncSession, *, data: UserLogin) -> str:
     """Перевіряє email і пароль, створює сесію, повертає JWT з її id."""
     # ========================== LOGIN ==========================
 
     # ===================== FIND PASSWORD BY EMAIL =====================
-    credentials = await UserRepository(db).get_password_by_email(data.email)
+    credentials = await UserRepository(db).get_password_by_email(email=data.email)
 
     # ===================== VERIFY PASSWORD =====================
     # Хеш перевіряємо завжди, навіть якщо користувача немає: однаковий час відповіді.
@@ -58,7 +58,7 @@ async def login_user(db: AsyncSession, data: UserLogin) -> str:
         raise InvalidCredentials
 
     # ===================== CREATE SESSION =====================
-    session = await create_session(db, credentials.id)
+    session = await create_session(db, user_id=credentials.id)
 
     # ===================== RETURN JWT WITH SESSION ID =====================
     return create_access_token(str(session.id))

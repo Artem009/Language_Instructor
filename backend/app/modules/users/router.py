@@ -12,7 +12,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
     try:
-        return await service.register_user(db, data)
+        return await service.register_user(db, data=data)
     except service.EmailAlreadyRegistered:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
 
@@ -20,7 +20,7 @@ async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
 @router.post("/login", response_model=TokenResponse)
 async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
     try:
-        token = await service.login_user(db, data)
+        token = await service.login_user(db, data=data)
     except service.InvalidCredentials:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     return TokenResponse(access_token=token)

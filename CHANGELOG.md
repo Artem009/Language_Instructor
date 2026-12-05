@@ -23,3 +23,4 @@
 
 - **Доступ до БД лише через репозиторії** (правило проєкту): `users/service.py`, `sessions/service.py` і `sessions/dependencies.py` більше не звертаються до SQLAlchemy напряму, а викликають `UserRepository` / `SessionRepository`. Сервіси лише керують транзакцією (`commit`/`rollback`). `get_current_user` тепер повертає `UserRead` (без пароля). Поведінка API не змінилася.
 - **Коментарі-кроки в сервісах**: у багатокрокових функціях сервісів users і sessions додано заголовок функції та коментар для кожного кроку (`# ===== LOGIN =====`, `# ===== VERIFY PASSWORD =====` тощо). Логіка не змінилася.
+- **Keyword-only аргументи**: у функціях сервісів і методах репозиторіїв users і sessions усі аргументи, крім `db` / `self`, передаються лише за іменем (через `*`), наприклад `create_session(db, user_id=...)`. Виклики в router і dependencies оновлено. Поведінка API не змінилася.

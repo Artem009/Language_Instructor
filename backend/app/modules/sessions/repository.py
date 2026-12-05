@@ -12,16 +12,16 @@ class SessionRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def get(self, session_id: uuid.UUID) -> Session | None:
+    async def get(self, *, session_id: uuid.UUID) -> Session | None:
         return await self.db.get(Session, session_id)
 
-    async def add(self, session: Session) -> Session:
+    async def add(self, *, session: Session) -> Session:
         """Додає сесію і робить flush, щоб отримати id (без commit)."""
         self.db.add(session)
         await self.db.flush()
         return session
 
-    async def delete(self, session_id: uuid.UUID) -> bool:
+    async def delete(self, *, session_id: uuid.UUID) -> bool:
         """Видаляє сесію. Повертає True, якщо вона існувала (без commit)."""
         result = await self.db.execute(delete(Session).where(Session.id == session_id))
         return result.rowcount > 0

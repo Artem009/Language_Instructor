@@ -39,11 +39,11 @@ async def get_current_user(
     if session_id is None:
         raise _unauthorized()
 
-    session = await SessionRepository(db).get(session_id)
+    session = await SessionRepository(db).get(session_id=session_id)
     if session is None or session.expires_at <= datetime.now(timezone.utc):
         raise _unauthorized()
 
-    user = await UserRepository(db).get_by_id(session.user_id)
+    user = await UserRepository(db).get_by_id(user_id=session.user_id)
     if user is None:
         raise _unauthorized()
     return user

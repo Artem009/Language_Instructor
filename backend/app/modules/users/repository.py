@@ -11,7 +11,7 @@ class UserRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def get_by_id(self, user_id: int) -> UserRead | None:
+    async def get_by_id(self, *, user_id: int) -> UserRead | None:
         """Користувач без пароля: пароль навіть не вибирається з БД."""
         row = (
             await self.db.execute(
@@ -20,7 +20,7 @@ class UserRepository:
         ).one_or_none()
         return UserRead(id=row.id, name=row.name, email=row.email) if row else None
 
-    async def get_password_by_email(self, email: str) -> UserCredentials | None:
+    async def get_password_by_email(self, *, email: str) -> UserCredentials | None:
         """Лише id і хеш пароля (id потрібен, щоб після логіну створити сесію)."""
         row = (
             await self.db.execute(
@@ -29,7 +29,7 @@ class UserRepository:
         ).one_or_none()
         return UserCredentials(id=row.id, password=row.password) if row else None
 
-    async def add(self, user: User) -> User:
+    async def add(self, *, user: User) -> User:
         """Додає користувача і робить flush, щоб отримати id (без commit)."""
         self.db.add(user)
         await self.db.flush()

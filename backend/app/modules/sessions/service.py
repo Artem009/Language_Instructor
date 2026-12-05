@@ -8,7 +8,7 @@ from app.modules.sessions.models import Session
 from app.modules.sessions.repository import SessionRepository
 
 
-async def create_session(db: AsyncSession, user_id: int) -> Session:
+async def create_session(db: AsyncSession, *, user_id: int) -> Session:
     """Створює сесію для користувача; термін дії = SESSION_TTL_DAYS."""
     # ========================== CREATE SESSION ==========================
 
@@ -17,7 +17,7 @@ async def create_session(db: AsyncSession, user_id: int) -> Session:
 
     # ===================== SAVE SESSION =====================
     session = await SessionRepository(db).add(
-        Session(
+        session=Session(
             user_id=user_id,
             created_at=now,
             expires_at=now + timedelta(days=settings.session_ttl_days),
@@ -29,12 +29,12 @@ async def create_session(db: AsyncSession, user_id: int) -> Session:
     return session
 
 
-async def delete_session(db: AsyncSession, session_id: uuid.UUID) -> bool:
+async def delete_session(db: AsyncSession, *, session_id: uuid.UUID) -> bool:
     """Видаляє сесію. Повертає True, якщо вона існувала."""
     # ========================== DELETE SESSION ==========================
 
     # ===================== DELETE SESSION BY ID =====================
-    deleted = await SessionRepository(db).delete(session_id)
+    deleted = await SessionRepository(db).delete(session_id=session_id)
 
     # ===================== COMMIT AND RETURN RESULT =====================
     await db.commit()
