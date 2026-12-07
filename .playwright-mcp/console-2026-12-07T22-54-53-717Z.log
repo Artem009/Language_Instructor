@@ -1,0 +1,11 @@
+[     213ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=c5f0e1ce:15794
+[   25863ms] [ERROR] Access to fetch at 'http://localhost:8000/rooms/2/messages?limit=200&order=desc' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @ http://localhost:5173/chats/2:1
+[   25865ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:8000/rooms/2/messages?limit=200&order=desc:1
+[   25920ms] [ERROR] Access to fetch at 'http://localhost:8000/rooms/2/messages?limit=200&order=desc' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @ http://localhost:5173/chats/2:1
+[   25920ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:8000/rooms/2/messages?limit=200&order=desc:1
+[  188493ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:5173/@vite/client:1078
+[  256738ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0e73b853:15794
+[  256873ms] [ERROR] Access to fetch at 'http://localhost:8000/rooms/2/messages?limit=200&order=desc' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @ http://localhost:5173/chats/2:1
+[  256873ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:8000/rooms/2/messages?limit=200&order=desc:1
+[  256901ms] [ERROR] Access to fetch at 'http://localhost:8000/rooms/2/messages?limit=200&order=desc' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @ http://localhost:5173/chats/2:1
+[  256901ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:8000/rooms/2/messages?limit=200&order=desc:1

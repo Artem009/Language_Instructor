@@ -1,0 +1,17 @@
+- generic [ref=f2e43]:
+  - complementary [ref=f2e54]:
+    - generic [ref=f2e55]: Language Instructor
+    - button "Новий чат" [ref=f2e61]
+    - navigation "Чати" [ref=f2e64]:
+      - paragraph [ref=f2e65]: Ваші чати
+      - paragraph [ref=f2e66]: Поки що порожньо. Створіть перший чат.
+    - generic [ref=f2e67]:
+      - generic [ref=f2e68]: E
+      - generic [ref=f2e69]:
+        - paragraph [ref=f2e70]: E2E Tester 2
+        - paragraph [ref=f2e71]: e2e_20261208_b2@example.com
+      - button "Вийти" [ref=f2e72]
+  - main [ref=f2e76]:
+    - generic [ref=f2e78]:
+      - heading "Почнімо першу розмову" [level=2] [ref=f2e82]
+      - paragraph [ref=f2e83]: Натисніть «Новий чат» ліворуч, дайте йому тему, і можна писати.

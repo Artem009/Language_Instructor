@@ -1,0 +1,24 @@
+- generic [ref=e60]:
+  - complementary [ref=e71]:
+    - generic [ref=e72]: Language Instructor
+    - button "Новий чат" [ref=e108]
+    - navigation "Чати" [ref=e81]:
+      - paragraph [ref=e82]: Ваші чати
+      - list [ref=e111]:
+        - listitem [ref=e112]:
+          - link "Travel plans 8 груд." [ref=e113] [cursor=pointer]:
+            - /url: /chats/2
+            - generic [ref=e117]:
+              - generic [ref=e118]: Travel plans
+              - generic [ref=e119]: 8 груд.
+    - generic [ref=e84]:
+      - generic [ref=e85]: E
+      - generic [ref=e86]:
+        - paragraph [ref=e87]: E2E Tester
+        - paragraph [ref=e88]: e2e_20261208_a1@example.com
+      - button "Вийти" [ref=e89]
+  - main [ref=e93]:
+    - heading "Чат" [level=1] [ref=e121]
+    - generic [ref=e122]:
+      - paragraph [ref=e126]: Не вдається зв’язатися із сервером. Перевірте, чи запущений бекенд.
+      - button "Спробувати ще раз" [ref=e127]

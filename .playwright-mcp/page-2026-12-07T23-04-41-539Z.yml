@@ -1,0 +1,43 @@
+- generic [ref=f8e3]:
+  - complementary [ref=f8e8]:
+    - generic [ref=f8e9]: Language Instructor
+    - button "Новий чат" [ref=f8e15]
+    - navigation "Чати" [ref=f8e18]:
+      - paragraph [ref=f8e19]: Ваші чати
+      - list [ref=f8e20]:
+        - listitem [ref=f8e21]:
+          - link "Job interview 8 груд." [ref=f8e22] [cursor=pointer]:
+            - /url: /chats/4
+            - generic [ref=f8e26]:
+              - generic [ref=f8e27]: Job interview
+              - generic [ref=f8e28]: 8 груд.
+        - listitem [ref=f8e29]:
+          - link "Travel plans 8 груд." [ref=f8e30] [cursor=pointer]:
+            - /url: /chats/3
+            - generic [ref=f8e34]:
+              - generic [ref=f8e35]: Travel plans
+              - generic [ref=f8e36]: 8 груд.
+    - generic [ref=f8e37]:
+      - generic [ref=f8e38]: E
+      - generic [ref=f8e39]:
+        - paragraph [ref=f8e40]: E2E Tester 2
+        - paragraph [ref=f8e41]: e2e_20261208_b2@example.com
+      - button "Вийти" [ref=f8e42]
+  - main [ref=f8e46]:
+    - heading "Travel plans" [level=1] [ref=f8e48]
+    - list [ref=f8e50]:
+      - listitem [ref=f8e51]:
+        - generic [ref=f8e52]: Hello! I want to travel to London next summer.
+        - generic [ref=f8e53]: 01:02
+      - listitem [ref=f8e54]:
+        - generic [ref=f8e55]: What places should I visit there?
+        - generic [ref=f8e56]: 01:02
+      - listitem [ref=f8e57]:
+        - generic [ref=f8e58]: I has a small budget, about 1000 pounds.
+        - generic [ref=f8e59]: 01:02
+    - generic [ref=f8e61]:
+      - generic [ref=f8e62]:
+        - textbox "Повідомлення" [active] [ref=f8e63]:
+          - /placeholder: Напишіть повідомлення…
+        - button "Надіслати" [disabled] [ref=f8e64]
+      - paragraph [ref=f8e67]: Enter — надіслати, Shift+Enter — новий рядок
