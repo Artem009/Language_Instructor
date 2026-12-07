@@ -1,4 +1,4 @@
-from sqlalchemy import exists, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,12 +31,21 @@ class RoomMemberRepository:
             )
         )
 
-    async def get_rooms_by_user_id(self, *, user_id: int) -> list[Room]:
-        """Кімнати користувача, від найновіших до найстаріших."""
+    async def get_rooms_by_user_id(
+        self, *, user_id: int, limit: int, offset: int
+    ) -> list[Room]:
+        """Сторінка кімнат користувача, від найновіших до найстаріших."""
         result = await self.db.scalars(
             select(Room)
             .join(RoomMember, RoomMember.room_id == Room.id)
             .where(RoomMember.user_id == user_id)
             .order_by(Room.created_at.desc(), Room.id.desc())
+            .limit(limit)
+            .offset(offset)
         )
         return list(result)
+
+    async def delete_by_room_id(self, *, room_id: int) -> None:
+        """Прибирає всі зв'язки кімнати з користувачами (без commit).
+        Самих користувачів не чіпає."""
+        await self.db.execute(delete(RoomMember).where(RoomMember.room_id == room_id))
