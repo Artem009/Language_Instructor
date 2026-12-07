@@ -8,17 +8,25 @@ from app.modules.sessions import service as sessions_service
 from app.modules.sessions.dependencies import get_current_session, get_current_user
 from app.modules.sessions.schemas import CurrentSession
 from app.modules.users import service
-from app.modules.users.schemas import TokenResponse, UserLogin, UserRead, UserRegister
+from app.modules.users.schemas import RegisterResponse, TokenResponse, UserLogin, UserRead, UserRegister
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-@router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
+@router.post(
+    "/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED
+)
+async def register(
+    data: UserRegister,
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+):
+    """Реєстрація з автоматичним входом: у відповіді користувач і access_token."""
     try:
-        return await service.register_user(db, data=data)
+        user, token = await service.register_user(db, redis=redis, data=data)
     except service.EmailAlreadyRegistered:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+    return RegisterResponse(user=user, access_token=token)
 
 
 @router.post("/login", response_model=TokenResponse)

@@ -42,6 +42,12 @@ class TokenResponse(BaseModel):
     access_token: str
 
 
+class RegisterResponse(TokenResponse):
+    """Відповідь реєстрації: користувач одразу авторизований."""
+
+    user: UserRead
+
+
 class UserCredentials(BaseModel):
     """Лише те, що потрібно для перевірки пароля: id і хеш пароля."""
 
