@@ -36,6 +36,13 @@
   - Чужа або неіснуюча кімната дає `404`. Змінювати й видаляти може будь-який учасник (ролей власника поки немає).
   - Видалення в одній транзакції прибирає спершу повідомлення, потім зв'язки `room_members`, потім саму кімнату. Користувачів не чіпає.
   - Нові методи репозиторіїв: `RoomRepository.update_title` / `delete`, `RoomMemberRepository.delete_by_room_id`, `MessageRepository.delete_by_room_id`; `get_rooms_by_user_id` тепер з `limit` / `offset`. Сервіс `create_room` тепер приймає `user_id`.
+- **Ендпоінти повідомлень `/rooms/{room_id}/messages`** (Bearer, модуль `app/modules/messages/router.py`). Поки лише повідомлення користувача, без AI:
+  - `POST /rooms/{room_id}/messages` (`{"content": ...}`) зберігає повідомлення поточного користувача з `role = "user"`, відповідь `201`.
+  - `GET /rooms/{room_id}/messages?limit=50&offset=0&order=desc` повертає повідомлення кімнати за датою створення: `desc` (найновіші першими, за замовчуванням) або `asc`; `limit` 1–200.
+  - `GET /rooms/{room_id}/messages/{id}` (будь-який учасник кімнати), `PATCH /rooms/{room_id}/messages/{id}` (`{"content": ...}`), `DELETE /rooms/{room_id}/messages/{id}` (`204`). Змінювати й видаляти може лише автор повідомлення.
+  - Чужа або неіснуюча кімната дає `404 Room not found`; неіснуюче повідомлення, повідомлення з іншої кімнати чи чуже (для зміни й видалення) дає `404 Message not found`.
+  - Міграція `960942ee37fe`: колонка `messages.role` (`varchar(16)`, NOT NULL, за замовчуванням `'user'`, CHECK `role IN ('user', 'assistant')`); наявні рядки отримують `'user'`. Enum `MessageRole` у моделі, поле `role` у `MessageRead`.
+  - Нові методи `MessageRepository`: `get_in_room`, `get_page_by_room_id`, `update_content`, `delete`. Нові сервіси `list_room_messages`, `get_message`, `update_message`, `delete_message`; схема `MessageUpdate`.
 
 ### Змінено
 

@@ -1,35 +1,166 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.messages.models import Message
+from app.modules.messages.models import Message, MessageRole
 from app.modules.messages.repository import MessageRepository
-from app.modules.messages.schemas import MessageCreate, MessageRead
+from app.modules.messages.schemas import (
+    MessageCreate,
+    MessageRead,
+    MessageUpdate,
+    SortOrder,
+)
 from app.modules.room_members.service import is_member
 
 HISTORY_LIMIT_DEFAULT = 50
 HISTORY_LIMIT_MAX = 200
 
+MESSAGES_LIMIT_DEFAULT = 50
+MESSAGES_LIMIT_MAX = 200
+
 
 class NotRoomMember(Exception):
-    pass
+    """Кімнати немає або користувач не її учасник (назовні це 404)."""
+
+
+class MessageNotFound(Exception):
+    """Повідомлення немає в цій кімнаті або користувач не його автор (назовні це 404)."""
+
+
+async def _get_own_message(
+    db: AsyncSession, *, room_id: int, message_id: int, user_id: int
+) -> Message:
+    """Власне повідомлення користувача в кімнаті, де він учасник."""
+    # ========================== GET OWN MESSAGE ==========================
+
+    # ===================== CHECK USER IS ROOM MEMBER =====================
+    if not await is_member(db, room_id=room_id, user_id=user_id):
+        raise NotRoomMember
+
+    # ===================== GET MESSAGE FROM ROOM =====================
+    message = await MessageRepository(db).get_in_room(
+        room_id=room_id, message_id=message_id
+    )
+
+    # ===================== CHECK USER IS AUTHOR =====================
+    if message is None or message.user_id != user_id:
+        raise MessageNotFound
+    return message
 
 
 async def create_message(
     db: AsyncSession, *, room_id: int, user_id: int, data: MessageCreate
 ) -> MessageRead:
+    """Зберігає повідомлення користувача (role = user) у кімнаті."""
     # ========================== CREATE MESSAGE ==========================
 
     # ===================== CHECK USER IS ROOM MEMBER =====================
     if not await is_member(db, room_id=room_id, user_id=user_id):
         raise NotRoomMember
 
-    # ===================== SAVE MESSAGE =====================
+    # ===================== SAVE USER MESSAGE =====================
     message = await MessageRepository(db).add(
-        message=Message(room_id=room_id, user_id=user_id, content=data.content)
+        message=Message(
+            room_id=room_id,
+            user_id=user_id,
+            role=MessageRole.USER.value,
+            content=data.content,
+        )
     )
 
     # ===================== COMMIT AND RETURN MESSAGE =====================
     await db.commit()
     return MessageRead.model_validate(message)
+
+
+async def list_room_messages(
+    db: AsyncSession,
+    *,
+    room_id: int,
+    user_id: int,
+    limit: int = MESSAGES_LIMIT_DEFAULT,
+    offset: int = 0,
+    order: SortOrder = SortOrder.DESC,
+) -> list[MessageRead]:
+    """Сторінка повідомлень кімнати, відсортована за датою (за замовчуванням найновіші першими)."""
+    # ========================== LIST ROOM MESSAGES ==========================
+
+    # ===================== CHECK USER IS ROOM MEMBER =====================
+    if not await is_member(db, room_id=room_id, user_id=user_id):
+        raise NotRoomMember
+
+    # ===================== NORMALIZE PAGINATION =====================
+    limit = max(1, min(limit, MESSAGES_LIMIT_MAX))
+    offset = max(0, offset)
+
+    # ===================== GET MESSAGES PAGE =====================
+    messages = await MessageRepository(db).get_page_by_room_id(
+        room_id=room_id, limit=limit, offset=offset, order=order
+    )
+
+    # ===================== RETURN MESSAGES =====================
+    return [MessageRead.model_validate(m) for m in messages]
+
+
+async def get_message(
+    db: AsyncSession, *, room_id: int, message_id: int, user_id: int
+) -> MessageRead:
+    """Будь-яке повідомлення кімнати, якщо користувач її учасник."""
+    # ========================== GET MESSAGE ==========================
+
+    # ===================== CHECK USER IS ROOM MEMBER =====================
+    if not await is_member(db, room_id=room_id, user_id=user_id):
+        raise NotRoomMember
+
+    # ===================== GET MESSAGE FROM ROOM =====================
+    message = await MessageRepository(db).get_in_room(
+        room_id=room_id, message_id=message_id
+    )
+    if message is None:
+        raise MessageNotFound
+
+    # ===================== RETURN MESSAGE =====================
+    return MessageRead.model_validate(message)
+
+
+async def update_message(
+    db: AsyncSession,
+    *,
+    room_id: int,
+    message_id: int,
+    user_id: int,
+    data: MessageUpdate,
+) -> MessageRead:
+    """Змінює текст. Лише автор повідомлення."""
+    # ========================== UPDATE MESSAGE ==========================
+
+    # ===================== GET OWN MESSAGE =====================
+    message = await _get_own_message(
+        db, room_id=room_id, message_id=message_id, user_id=user_id
+    )
+
+    # ===================== UPDATE CONTENT =====================
+    message = await MessageRepository(db).update_content(
+        message=message, content=data.content
+    )
+
+    # ===================== COMMIT AND RETURN MESSAGE =====================
+    await db.commit()
+    return MessageRead.model_validate(message)
+
+
+async def delete_message(
+    db: AsyncSession, *, room_id: int, message_id: int, user_id: int
+) -> None:
+    """Видаляє повідомлення. Лише автор."""
+    # ========================== DELETE MESSAGE ==========================
+
+    # ===================== CHECK OWN MESSAGE =====================
+    await _get_own_message(db, room_id=room_id, message_id=message_id, user_id=user_id)
+
+    # ===================== DELETE MESSAGE =====================
+    await MessageRepository(db).delete(message_id=message_id)
+
+    # ===================== COMMIT =====================
+    await db.commit()
 
 
 async def get_room_messages(
@@ -39,7 +170,8 @@ async def get_room_messages(
     user_id: int,
     limit: int = HISTORY_LIMIT_DEFAULT,
 ) -> list[MessageRead]:
-    """Історія кімнати: останні `limit` повідомлень у хронологічному порядку."""
+    """Історія кімнати: останні `limit` повідомлень у хронологічному порядку
+    (для контексту AI)."""
     # ========================== GET ROOM MESSAGES ==========================
 
     # ===================== CHECK USER IS ROOM MEMBER =====================
