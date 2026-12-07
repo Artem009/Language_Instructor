@@ -41,7 +41,14 @@ class MessageRead(BaseModel):
 
     id: int
     room_id: int
-    user_id: int
+    user_id: int | None  # None для відповіді AI
     role: MessageRole
     content: str
     created_at: datetime
+
+
+class MessageExchange(BaseModel):
+    """Результат надсилання: повідомлення користувача і відповідь AI."""
+
+    user_message: MessageRead
+    assistant_message: MessageRead

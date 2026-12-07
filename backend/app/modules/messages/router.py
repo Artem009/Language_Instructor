@@ -5,6 +5,7 @@ from app.core.database import get_db
 from app.modules.messages import service
 from app.modules.messages.schemas import (
     MessageCreate,
+    MessageExchange,
     MessageRead,
     MessageUpdate,
     SortOrder,
@@ -25,20 +26,56 @@ def _message_not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
 
 
-@router.post("", response_model=MessageRead, status_code=status.HTTP_201_CREATED)
+def _ai_reply_failed(exc: service.AIReplyFailed) -> HTTPException:
+    """503, якщо AI не налаштований (немає ключа), 502, якщо запит до AI не вдався.
+
+    У detail є збережене повідомлення користувача, щоб фронт його показав
+    і запропонував повторити відповідь через POST /rooms/{room_id}/messages/reply.
+    """
+    if exc.not_configured:
+        code, text = status.HTTP_503_SERVICE_UNAVAILABLE, "AI is not configured"
+    else:
+        code, text = status.HTTP_502_BAD_GATEWAY, "AI reply failed"
+    user_message = exc.user_message.model_dump(mode="json") if exc.user_message else None
+    return HTTPException(code, {"message": text, "user_message": user_message})
+
+
+@router.post("", response_model=MessageExchange, status_code=status.HTTP_201_CREATED)
 async def create_message(
     room_id: int,
     data: MessageCreate,
     user: UserRead = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Повідомлення поточного користувача (role = user)."""
+    """Повідомлення поточного користувача (role = user) і відповідь AI (role = assistant).
+
+    Повідомлення користувача зберігається до виклику AI, тож при 502/503 воно вже в базі.
+    """
     try:
         return await service.create_message(
             db, room_id=room_id, user_id=user.id, data=data
         )
     except service.NotRoomMember:
         raise _room_not_found()
+    except service.AIReplyFailed as exc:
+        raise _ai_reply_failed(exc)
+
+
+@router.post("/reply", response_model=MessageRead, status_code=status.HTTP_201_CREATED)
+async def retry_reply(
+    room_id: int,
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Повторити відповідь AI, якщо останнє повідомлення кімнати лишилося без неї (інакше 409)."""
+    try:
+        return await service.retry_reply(db, room_id=room_id, user_id=user.id)
+    except service.NotRoomMember:
+        raise _room_not_found()
+    except service.NothingToReply:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Nothing to reply to")
+    except service.AIReplyFailed as exc:
+        raise _ai_reply_failed(exc)
 
 
 @router.get("", response_model=list[MessageRead])
