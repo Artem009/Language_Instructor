@@ -51,6 +51,15 @@ class MessageRepository:
         )
         return list(reversed(list(result)))
 
+    async def get_all_by_room_id(self, *, room_id: int) -> list[Message]:
+        """Усі повідомлення кімнати, від старих до нових (історія для AI)."""
+        result = await self.db.scalars(
+            select(Message)
+            .where(Message.room_id == room_id)
+            .order_by(Message.created_at.asc(), Message.id.asc())
+        )
+        return list(result)
+
     async def update_content(self, *, message: Message, content: str) -> Message:
         """Змінює текст повідомлення і робить flush (без commit)."""
         message.content = content

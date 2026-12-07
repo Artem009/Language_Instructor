@@ -4,7 +4,7 @@ export type Room = { id: number; title: string; created_at: string }
 export type Message = {
   id: number
   room_id: number
-  user_id: number
+  user_id: number | null // null для відповіді AI
   role: 'user' | 'assistant'
   content: string
   created_at: string
@@ -31,8 +31,29 @@ export async function listMessages(roomId: number) {
   return latest.reverse()
 }
 
+// Повідомлення користувача і відповідь AI на нього.
+export type MessageExchange = { user_message: Message; assistant_message: Message }
+
 export function sendMessage(roomId: number, content: string) {
-  return apiPost<Message>(`/rooms/${roomId}/messages`, { content })
+  return apiPost<MessageExchange>(`/rooms/${roomId}/messages`, { content })
+}
+
+// Повторити відповідь AI на останнє повідомлення, яке лишилося без відповіді.
+export function retryReply(roomId: number) {
+  return apiPost<Message>(`/rooms/${roomId}/messages/reply`)
+}
+
+// 502/503 від бекенду: AI не відповів, але повідомлення користувача вже збережене.
+export function aiFailure(err: unknown): { userMessage: Message | null; text: string } | null {
+  if (!(err instanceof ApiError) || (err.status !== 502 && err.status !== 503)) return null
+  const detail = err.detail as { user_message?: Message | null } | null
+  return {
+    userMessage: detail?.user_message ?? null,
+    text:
+      err.status === 503
+        ? 'AI не налаштований: додайте ANTHROPIC_API_KEY у .env бекенду.'
+        : 'AI не відповів. Ваше повідомлення збережене, можна повторити.',
+  }
 }
 
 // Зрозумілий текст помилки для інтерфейсу.
