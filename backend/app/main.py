@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.database import engine
 from app.core.redis import redis_client
 from app.modules.health.router import router as health_router
+from app.modules.messages.router import router as messages_router
 from app.modules.rooms.router import router as rooms_router
 from app.modules.users.router import router as users_router
 
@@ -33,3 +34,4 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(users_router)
 app.include_router(rooms_router)
+app.include_router(messages_router)
