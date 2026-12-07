@@ -1,11 +1,49 @@
+import { useEffect } from 'react'
 import { AuthLayout } from './features/auth/AuthLayout'
+import { LoginForm } from './features/auth/LoginForm'
 import { RegisterForm } from './features/auth/RegisterForm'
+import { Dashboard } from './features/chat/Dashboard'
+import { useToken } from './lib/auth'
+import { navigate, usePath } from './lib/router'
 
-// Поки що лише сторінка реєстрації; роутинг додамо разом зі сторінкою входу.
+// Маршрути: /login, /register (лише без токена), / і /chats/:id (лише з токеном).
+type Route = { redirect: string } | { page: 'login' } | { page: 'register' } | { page: 'dashboard'; roomId: number | null }
+
+function resolve(path: string, authed: boolean): Route {
+  if (path === '/login') return authed ? { redirect: '/' } : { page: 'login' }
+  if (path === '/register') return authed ? { redirect: '/' } : { page: 'register' }
+  if (!authed) return { redirect: '/login' }
+  const chat = path.match(/^\/chats\/(\d+)$/)
+  if (chat) return { page: 'dashboard', roomId: Number(chat[1]) }
+  if (path === '/') return { page: 'dashboard', roomId: null }
+  return { redirect: '/' }
+}
+
 export default function App() {
-  return (
-    <AuthLayout title="Створіть акаунт" subtitle="Кілька секунд, і можна починати практикувати англійську.">
-      <RegisterForm />
-    </AuthLayout>
-  )
+  const path = usePath()
+  const token = useToken()
+  const route = resolve(path, !!token)
+  const redirect = 'redirect' in route ? route.redirect : null
+
+  useEffect(() => {
+    if (redirect) navigate(redirect, { replace: true })
+  }, [redirect])
+
+  if ('redirect' in route) return null
+
+  if (route.page === 'login') {
+    return (
+      <AuthLayout title="З поверненням!" subtitle="Увійдіть, щоб продовжити розмови англійською.">
+        <LoginForm />
+      </AuthLayout>
+    )
+  }
+  if (route.page === 'register') {
+    return (
+      <AuthLayout title="Створіть акаунт" subtitle="Кілька секунд, і можна починати практикувати англійську.">
+        <RegisterForm />
+      </AuthLayout>
+    )
+  }
+  return <Dashboard roomId={route.roomId} />
 }

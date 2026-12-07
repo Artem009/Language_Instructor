@@ -55,3 +55,24 @@ export function LogoIcon(p: IconProps) {
   </svg>
   )
 }
+export const PlusIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M12 5v14M5 12h14" /></svg>
+)
+export const CloseIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M6 6l12 12M18 6 6 18" /></svg>
+)
+export const SendIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M5 12 3.5 4.5 20.5 12 3.5 19.5 5 12Zm0 0h7" /></svg>
+)
+export const LogoutIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M14 4h3.5A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5H14" /><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15" /></svg>
+)
+export const ChatIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V16h0a2 2 0 0 1-2-2Z" /></svg>
+)
+export const ArrowLeftIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M15 5.5 8.5 12l6.5 6.5" /></svg>
+)
+export const SparklesIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.9L12 18.5l-1.8-5.8-5.7-1.9L10.2 9 12 3.5ZM19 16l.7 2 2 .8-2 .7L19 21.5l-.7-2-2-.7 2-.8.7-2Z" /></svg>
+)

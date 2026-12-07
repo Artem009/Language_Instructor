@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { AlertIcon, CheckIcon, LockIcon, MailIcon, SpinnerIcon, UserIcon } from '../../components/icons'
+import { AlertIcon, LockIcon, MailIcon, SpinnerIcon, UserIcon } from '../../components/icons'
 import { TextField } from '../../components/TextField'
 import { ApiError, NetworkError, type ValidationIssue } from '../../lib/api'
-import { register, type RegisterPayload, type User } from './api'
+import { Link } from '../../components/Link'
+import { setToken, setWelcome } from '../../lib/auth'
+import { navigate } from '../../lib/router'
+import { register, type RegisterPayload } from './api'
 import { PasswordStrength } from './PasswordStrength'
 import { LIMITS, validateAll, validateField, type FieldErrors } from './validation'
 
@@ -16,7 +19,6 @@ export function RegisterForm() {
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [user, setUser] = useState<User | null>(null)
 
   const update = (field: Field) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value
@@ -26,6 +28,9 @@ export function RegisterForm() {
   }
 
   const blur = (field: Field) => () => {
+    // Порожнє поле не підсвічуємо при втраті фокусу: інакше форма «стрибає» під курсором,
+    // і клік по посиланню під нею промахується. Порожні поля перевіримо при відправці.
+    if (!values[field] && !touched[field]) return
     setTouched((t) => ({ ...t, [field]: true }))
     setErrors((errs) => ({ ...errs, [field]: validateField(field, values[field]) }))
   }
@@ -41,8 +46,12 @@ export function RegisterForm() {
 
     setSubmitting(true)
     try {
-      const created = await register({ ...values, name: values.name.trim(), email: values.email.trim() })
-      setUser(created)
+      const { user, access_token } = await register({ ...values, name: values.name.trim(), email: values.email.trim() })
+      // Одразу авторизовані: зберігаємо токен, вітання покаже дашборд (один раз).
+      setWelcome(user.name)
+      setToken(access_token)
+      navigate('/', { replace: true })
+      return
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setErrors({ email: 'Цей email уже зареєстрований' })
@@ -65,8 +74,6 @@ export function RegisterForm() {
       setSubmitting(false)
     }
   }
-
-  if (user) return <RegisterSuccess user={user} onReset={() => { setUser(null); setValues(EMPTY); setTouched({}) }} />
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">
@@ -139,33 +146,10 @@ export function RegisterForm() {
 
       <p className="text-center text-sm text-slate-500">
         Уже маєте акаунт?{' '}
-        <span className="cursor-not-allowed font-medium text-indigo-600/60" title="Сторінка входу скоро з’явиться">
+        <Link href="/login" className="font-medium text-indigo-600 hover:text-indigo-700 hover:underline">
           Увійти
-        </span>
+        </Link>
       </p>
     </form>
-  )
-}
-
-function RegisterSuccess({ user, onReset }: { user: User; onReset: () => void }) {
-  return (
-    <div className="animate-fade-up py-6 text-center">
-      <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-emerald-100 ring-8 ring-emerald-50">
-        <CheckIcon className="size-8 text-emerald-600" />
-      </div>
-      <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Вітаємо, {user.name}!</h2>
-      <p className="mt-2 text-slate-600">
-        Акаунт <span className="font-medium text-slate-800">{user.email}</span> створено.
-        <br />
-        Скоро тут з’явиться вхід і перша розмова англійською.
-      </p>
-      <button
-        type="button"
-        onClick={onReset}
-        className="mt-6 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:ring-4 focus-visible:ring-indigo-100 focus-visible:outline-none"
-      >
-        Зареєструвати інший акаунт
-      </button>
-    </div>
   )
 }
