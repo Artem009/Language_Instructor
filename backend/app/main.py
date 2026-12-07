@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 import app.models  # noqa: F401  (реєструє всі моделі)
+from app.core.config import settings
 from app.core.database import engine
 from app.core.redis import redis_client
 from app.modules.health.router import router as health_router
@@ -18,6 +20,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Language Instructor API", lifespan=lifespan)
+
+# Дозволяємо фронтенду (Vite dev-сервер) звертатися до API з браузера.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Кожен модуль (app/modules/<name>/) має свій router; підключаємо їх тут.
 app.include_router(health_router)
