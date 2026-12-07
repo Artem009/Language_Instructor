@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.messages.models import Message
@@ -26,3 +26,7 @@ class MessageRepository:
             .limit(limit)
         )
         return list(reversed(list(result)))
+
+    async def delete_by_room_id(self, *, room_id: int) -> None:
+        """Видаляє всі повідомлення кімнати (без commit)."""
+        await self.db.execute(delete(Message).where(Message.room_id == room_id))
