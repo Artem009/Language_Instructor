@@ -1,0 +1,144 @@
+"""Голосовий конвеєр як граф LangGraph: вузол на кожен крок.
+
+check_member -> transcribe -(порожньо)-> END
+                           -(є текст)--> save_user_message -> generate_reply -> synthesize -> END
+
+Сесія БД передається через config["configurable"]["db"], а не через стан:
+стан містить лише дані запиту й результати кроків.
+"""
+
+import logging
+from typing import TypedDict
+
+from langchain_core.runnables import RunnableConfig
+from langgraph.graph import END, START, StateGraph
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed
+from app.modules.messages.schemas import MessageCreate, MessageRead
+from app.modules.messages.service import (
+    AIReplyFailed,
+    NotRoomMember,
+    generate_assistant_reply,
+    save_user_message,
+)
+from app.modules.room_members.service import is_member
+from app.modules.stt.service import transcribe_audio
+from app.modules.tts.service import (
+    TtsKeyNotConfigured,
+    TtsRequestFailed,
+    TtsTextEmpty,
+    TtsTextTooLong,
+    synthesize_speech,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class TranscriptTooLong(Exception):
+    """Розпізнаний текст довший, ніж дозволено для повідомлення."""
+
+
+class VoiceState(TypedDict, total=False):
+    # Вхід
+    room_id: int
+    user_id: int
+    audio: bytes
+    mime: str
+    duration_seconds: float | None
+    # Результати кроків
+    transcript: str
+    user_message: MessageRead
+    assistant_message: MessageRead
+    reply_audio: bytes | None
+
+
+def _db(config: RunnableConfig) -> AsyncSession:
+    return config["configurable"]["db"]
+
+
+# ===================== NODES =====================
+
+
+async def check_member(state: VoiceState, config: RunnableConfig) -> VoiceState:
+    """Кімната існує й користувач її учасник, інакше NotRoomMember (до платного STT)."""
+    if not await is_member(_db(config), room_id=state["room_id"], user_id=state["user_id"]):
+        raise NotRoomMember
+    return {}
+
+
+async def transcribe(state: VoiceState) -> VoiceState:
+    """Аудіо -> текст через сервіс STT (помилки STT летять далі)."""
+    text = await transcribe_audio(
+        audio=state["audio"],
+        mime=state["mime"],
+        duration_seconds=state.get("duration_seconds"),
+    )
+    return {"transcript": text.strip()}
+
+
+def route_after_transcribe(state: VoiceState) -> str:
+    """Тиша або нерозбірливо: зупиняємо граф, нічого не зберігаємо."""
+    return "save_user_message" if state["transcript"] else END
+
+
+async def save_user_message_node(state: VoiceState, config: RunnableConfig) -> VoiceState:
+    """Зберігає й комітить розпізнаний текст як повідомлення користувача."""
+    try:
+        data = MessageCreate(content=state["transcript"])
+    except ValidationError as exc:
+        raise TranscriptTooLong from exc
+    message = await save_user_message(
+        _db(config), room_id=state["room_id"], user_id=state["user_id"], data=data
+    )
+    return {"user_message": message}
+
+
+async def generate_reply_node(state: VoiceState, config: RunnableConfig) -> VoiceState:
+    """Відповідь Claude (LangChain) на всю історію кімнати; зберігається в базі."""
+    try:
+        message = await generate_assistant_reply(_db(config), room_id=state["room_id"])
+    except AIKeyNotConfigured as exc:
+        raise AIReplyFailed(user_message=state["user_message"], not_configured=True) from exc
+    except AIRequestFailed as exc:
+        raise AIReplyFailed(user_message=state["user_message"]) from exc
+    return {"assistant_message": message}
+
+
+async def synthesize(state: VoiceState) -> VoiceState:
+    """Озвучує відповідь. Якщо TTS впав, гілка «лише текст»: reply_audio = None."""
+    try:
+        audio = await synthesize_speech(text=state["assistant_message"].content)
+    except (TtsKeyNotConfigured, TtsTextEmpty, TtsTextTooLong, TtsRequestFailed) as exc:
+        logger.warning("TTS failed, replying with text only: %r", exc)
+        audio = None
+    return {"reply_audio": audio}
+
+
+# ===================== GRAPH =====================
+
+
+def build_voice_graph():
+    graph = StateGraph(VoiceState)
+
+    graph.add_node("check_member", check_member)
+    graph.add_node("transcribe", transcribe)
+    graph.add_node("save_user_message", save_user_message_node)
+    graph.add_node("generate_reply", generate_reply_node)
+    graph.add_node("synthesize", synthesize)
+
+    graph.add_edge(START, "check_member")
+    graph.add_edge("check_member", "transcribe")
+    graph.add_conditional_edges(
+        "transcribe", route_after_transcribe, ["save_user_message", END]
+    )
+    graph.add_edge("save_user_message", "generate_reply")
+    graph.add_edge("generate_reply", "synthesize")
+    graph.add_edge("synthesize", END)
+
+    return graph.compile()
+
+
+# Граф без стану між запитами, тому компілюємо один раз.
+voice_graph = build_voice_graph()

@@ -65,7 +65,7 @@ async def _get_own_message(
     return message
 
 
-async def _generate_assistant_reply(db: AsyncSession, *, room_id: int) -> MessageRead:
+async def generate_assistant_reply(db: AsyncSession, *, room_id: int) -> MessageRead:
     """Надсилає AI всю історію кімнати, зберігає й комітить його відповідь (role = assistant).
 
     Помилки AI (AIKeyNotConfigured, AIRequestFailed) пробрасує далі: вирішує той, хто викликав.
@@ -97,6 +97,30 @@ async def _generate_assistant_reply(db: AsyncSession, *, room_id: int) -> Messag
     return MessageRead.model_validate(message)
 
 
+async def save_user_message(
+    db: AsyncSession, *, room_id: int, user_id: int, data: MessageCreate
+) -> MessageRead:
+    """Зберігає й комітить повідомлення користувача (role = user). Членство не перевіряє.
+
+    Комітимо до виклику AI: якщо AI впаде, повідомлення користувача не загубиться.
+    """
+    # ========================== SAVE USER MESSAGE ==========================
+
+    # ===================== ADD MESSAGE =====================
+    message = await MessageRepository(db).add(
+        message=Message(
+            room_id=room_id,
+            user_id=user_id,
+            role=MessageRole.USER.value,
+            content=data.content,
+        )
+    )
+
+    # ===================== COMMIT AND RETURN MESSAGE =====================
+    await db.commit()
+    return MessageRead.model_validate(message)
+
+
 async def create_message(
     db: AsyncSession, *, room_id: int, user_id: int, data: MessageCreate
 ) -> MessageExchange:
@@ -107,24 +131,14 @@ async def create_message(
     if not await is_member(db, room_id=room_id, user_id=user_id):
         raise NotRoomMember
 
-    # ===================== SAVE USER MESSAGE =====================
-    message = await MessageRepository(db).add(
-        message=Message(
-            room_id=room_id,
-            user_id=user_id,
-            role=MessageRole.USER.value,
-            content=data.content,
-        )
+    # ===================== SAVE AND COMMIT USER MESSAGE =====================
+    user_message = await save_user_message(
+        db, room_id=room_id, user_id=user_id, data=data
     )
-
-    # ===================== COMMIT USER MESSAGE =====================
-    # Комітимо до виклику AI: якщо AI впаде, повідомлення користувача не загубиться.
-    await db.commit()
-    user_message = MessageRead.model_validate(message)
 
     # ===================== GET AI REPLY =====================
     try:
-        assistant_message = await _generate_assistant_reply(db, room_id=room_id)
+        assistant_message = await generate_assistant_reply(db, room_id=room_id)
     except AIKeyNotConfigured as exc:
         raise AIReplyFailed(user_message=user_message, not_configured=True) from exc
     except AIRequestFailed as exc:
@@ -149,7 +163,7 @@ async def retry_reply(db: AsyncSession, *, room_id: int, user_id: int) -> Messag
 
     # ===================== GET AI REPLY =====================
     try:
-        return await _generate_assistant_reply(db, room_id=room_id)
+        return await generate_assistant_reply(db, room_id=room_id)
     except AIKeyNotConfigured as exc:
         raise AIReplyFailed(not_configured=True) from exc
     except AIRequestFailed as exc:

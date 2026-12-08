@@ -10,3 +10,4 @@ PyJWT==2.15.1
 redis==8.2.0
 langchain-anthropic==1.9.0
 openai==3.66.0
+langgraph==1.2.25
