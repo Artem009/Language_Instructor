@@ -22,12 +22,15 @@ export class NetworkError extends Error {}
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 
+// Тіло: JSON-об'єкт або FormData (multipart, напр. аудіофайл).
 // Додає `Authorization: Bearer <JWT>`, якщо токен є. На 401 із токеном
 // стираємо його: сесія закінчилась, застосунок перекине на сторінку входу.
 export async function apiRequest<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const token = getToken()
   const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const isForm = body instanceof FormData
+  // Для FormData Content-Type (з boundary) ставить сам браузер.
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
 
   let res: Response
@@ -35,7 +38,7 @@ export async function apiRequest<T>(method: Method, path: string, body?: unknown
     res = await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
   } catch {
     throw new NetworkError('Network error')
