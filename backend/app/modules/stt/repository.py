@@ -1,10 +1,7 @@
 from openai import AsyncOpenAI
 
 from app.core.config import settings
-
-# Один клієнт на весь застосунок. Створюється при першому запиті,
-# щоб застосунок стартував і без OPENAI_API_KEY.
-_client: AsyncOpenAI | None = None
+from app.core.openai import get_openai_client
 
 # MIME-тип -> розширення файлу: OpenAI визначає формат аудіо за іменем файлу.
 _EXTENSIONS = {
@@ -21,13 +18,6 @@ _EXTENSIONS = {
 }
 
 
-def _get_client() -> AsyncOpenAI:
-    global _client
-    if _client is None:
-        _client = AsyncOpenAI(api_key=settings.openai_api_key)
-    return _client
-
-
 class SttRepository:
     """Єдине місце, яке звертається до OpenAI Speech-to-Text (модель STT_MODEL, мова STT_LANGUAGE).
 
@@ -35,7 +25,7 @@ class SttRepository:
     """
 
     def __init__(self, client: AsyncOpenAI | None = None) -> None:
-        self.client = client or _get_client()
+        self.client = client or get_openai_client()
 
     async def transcribe(self, *, audio: bytes, mime: str) -> str:
         """Розпізнає мовлення з аудіо й повертає текст (без пробілів по краях)."""
