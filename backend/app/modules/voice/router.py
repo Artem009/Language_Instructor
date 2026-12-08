@@ -3,11 +3,22 @@ import base64
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
-from app.modules.messages.service import NotRoomMember
+from app.modules.messages.router import ai_reply_failed_error
+from app.modules.messages.service import AIReplyFailed, NotRoomMember
 from app.modules.sessions.dependencies import get_current_user
+from app.modules.stt.service import (
+    AudioEmpty,
+    AudioTooLarge,
+    AudioTooLong,
+    SttKeyNotConfigured,
+    SttRequestFailed,
+    UnsupportedAudioFormat,
+)
 from app.modules.users.schemas import UserRead
 from app.modules.voice import service
+from app.modules.voice.graph import TranscriptTooLong
 from app.modules.voice.schemas import VoiceExchangeResponse
 
 router = APIRouter(prefix="/rooms/{room_id}/voice", tags=["voice"])
@@ -34,7 +45,20 @@ async def voice_message(
     """Голосове повідомлення (multipart/form-data): розпізнати, зберегти, відповідь AI, озвучити.
 
     Повертає обидва повідомлення й аудіо відповіді в base64 (None, якщо TTS не вдався).
+    Помилки:
+    - 404 кімнати немає або користувач не учасник;
+    - 413 файл більший за VOICE_MAX_AUDIO_MB;
+    - 415 невідомий формат аудіо;
+    - 422 порожній файл, запис довший за VOICE_MAX_DURATION_SECONDS, тиша (нічого не розпізнано)
+      або розпізнаний текст задовгий; нічого не збережено;
+    - 503 немає OPENAI_API_KEY (нічого не збережено) або ANTHROPIC_API_KEY;
+    - 502 збій OpenAI STT (нічого не збережено) або Claude.
+    Для помилок AI (502/503 з "user_message" у detail) повідомлення користувача вже збережене:
+    фронт може повторити відповідь через POST /rooms/{room_id}/messages/reply.
     """
+    # Не читаємо в пам'ять завеликий файл (сервіс перевіряє розмір ще раз).
+    if audio.size is not None and audio.size > settings.voice_max_audio_mb * 1024 * 1024:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Audio file is too large")
     data = await audio.read()
     try:
         result = await service.voice_message(
@@ -47,6 +71,24 @@ async def voice_message(
         )
     except NotRoomMember:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Room not found")
+    except AudioTooLarge:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Audio file is too large")
+    except UnsupportedAudioFormat:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Unsupported audio format")
+    except AudioEmpty:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Audio is empty")
+    except AudioTooLong:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Audio is too long")
+    except service.NoSpeechRecognized:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "No speech recognized")
+    except TranscriptTooLong:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Transcript is too long")
+    except SttKeyNotConfigured:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Speech recognition is not configured")
+    except SttRequestFailed:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Speech recognition failed")
+    except AIReplyFailed as exc:
+        raise ai_reply_failed_error(exc)
 
     has_audio = result.audio is not None
     return VoiceExchangeResponse(

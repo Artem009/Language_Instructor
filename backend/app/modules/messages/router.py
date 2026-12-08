@@ -26,7 +26,7 @@ def _message_not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
 
 
-def _ai_reply_failed(exc: service.AIReplyFailed) -> HTTPException:
+def ai_reply_failed_error(exc: service.AIReplyFailed) -> HTTPException:
     """503, якщо AI не налаштований (немає ключа), 502, якщо запит до AI не вдався.
 
     У detail є збережене повідомлення користувача, щоб фронт його показав
@@ -58,7 +58,7 @@ async def create_message(
     except service.NotRoomMember:
         raise _room_not_found()
     except service.AIReplyFailed as exc:
-        raise _ai_reply_failed(exc)
+        raise ai_reply_failed_error(exc)
 
 
 @router.post("/reply", response_model=MessageRead, status_code=status.HTTP_201_CREATED)
@@ -75,7 +75,7 @@ async def retry_reply(
     except service.NothingToReply:
         raise HTTPException(status.HTTP_409_CONFLICT, "Nothing to reply to")
     except service.AIReplyFailed as exc:
-        raise _ai_reply_failed(exc)
+        raise ai_reply_failed_error(exc)
 
 
 @router.get("", response_model=list[MessageRead])
