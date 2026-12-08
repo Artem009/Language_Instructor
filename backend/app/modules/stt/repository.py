@@ -4,7 +4,7 @@ from app.core.config import settings
 from app.core.openai import get_openai_client
 
 # MIME-тип -> розширення файлу: OpenAI визначає формат аудіо за іменем файлу.
-_EXTENSIONS = {
+AUDIO_EXTENSIONS = {
     "audio/webm": "webm",
     "audio/ogg": "ogg",
     "audio/mpeg": "mp3",
@@ -18,6 +18,11 @@ _EXTENSIONS = {
 }
 
 
+def normalize_mime(mime: str) -> str:
+    """"audio/webm;codecs=opus" -> "audio/webm"."""
+    return mime.split(";", 1)[0].strip().lower()
+
+
 class SttRepository:
     """Єдине місце, яке звертається до OpenAI Speech-to-Text (модель STT_MODEL, мова STT_LANGUAGE).
 
@@ -29,9 +34,8 @@ class SttRepository:
 
     async def transcribe(self, *, audio: bytes, mime: str) -> str:
         """Розпізнає мовлення з аудіо й повертає текст (без пробілів по краях)."""
-        # "audio/webm;codecs=opus" -> "audio/webm"
-        base_mime = mime.split(";", 1)[0].strip().lower()
-        filename = f"audio.{_EXTENSIONS.get(base_mime, 'webm')}"
+        base_mime = normalize_mime(mime)
+        filename = f"audio.{AUDIO_EXTENSIONS.get(base_mime, 'webm')}"
 
         params = {}
         if settings.stt_language:
