@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { AlertIcon, ArrowLeftIcon, ChatIcon, MicIcon, SendIcon, SpinnerIcon, StopIcon } from '../../components/icons'
+import { AlertIcon, ArrowLeftIcon, ChatIcon, MicIcon, SendIcon, SpeakerIcon, SpinnerIcon, StopIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import { ApiError } from '../../lib/api'
 import {
@@ -15,6 +15,7 @@ import {
   type Message,
   type Room,
 } from './api'
+import { useReplyAudio } from './useReplyAudio'
 import { recordingSupported, useRecorder, type Recording } from './useRecorder'
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
@@ -24,6 +25,9 @@ type State =
   | { status: 'error'; message: string; notFound?: boolean }
   | { status: 'ready'; room: Room; messages: Message[] }
 
+// Своє повідомлення, поки сервер його не зберіг: текст або голос, який ще розпізнається.
+type Pending = { kind: 'text'; content: string } | { kind: 'voice' }
+
 // Стан відповіді AI: немає запиту, AI «друкує», або відповідь не вдалася (можна повторити).
 type Reply = { status: 'idle' } | { status: 'typing' } | { status: 'failed'; text: string }
 
@@ -32,9 +36,10 @@ type Reply = { status: 'idle' } | { status: 'typing' } | { status: 'failed'; tex
 export function ChatPanel({ roomId }: { roomId: number }) {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [pending, setPending] = useState<string | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
   const [reply, setReply] = useState<Reply>({ status: 'idle' })
   const scrollRef = useRef<HTMLDivElement>(null)
+  const replyAudio = useReplyAudio()
 
   useEffect(() => {
     let cancelled = false
@@ -75,7 +80,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   // Надсилає повідомлення й чекає відповіді AI. true: повідомлення збережене (поле можна очистити).
   // Помилку до збереження (мережа, 422) кидає далі, щоб поле вводу її показало.
   async function send(content: string): Promise<boolean> {
-    setPending(content)
+    setPending({ kind: 'text', content })
     setReply({ status: 'typing' })
     try {
       const { user_message, assistant_message } = await sendMessage(roomId, content)
@@ -99,12 +104,18 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   // Голосове повідомлення: те саме, що send, але текст повідомлення дає сервер (розпізнавання).
   // Помилку до збереження (тиша, формат, STT) кидає далі, щоб поле вводу її показало.
   async function sendVoiceMessage({ blob, durationSeconds }: Recording) {
-    setPending('Голосове повідомлення…')
+    // Розпізнавання й відповідь AI йдуть одним запитом: показуємо «розпізнаю» і «друкує…» разом.
+    setPending({ kind: 'voice' })
     setReply({ status: 'typing' })
     try {
-      const { user_message, assistant_message } = await sendVoice(roomId, blob, durationSeconds)
+      const { user_message, assistant_message, audio_base64, audio_mime } = await sendVoice(
+        roomId,
+        blob,
+        durationSeconds,
+      )
       append(user_message, assistant_message)
       setReply({ status: 'idle' })
+      if (audio_base64 && audio_mime) replyAudio.add(assistant_message.id, audio_base64, audio_mime)
     } catch (err) {
       const failure = aiFailure(err)
       if (failure?.userMessage) {
@@ -182,15 +193,29 @@ export function ChatPanel({ roomId }: { roomId: number }) {
         ) : (
           <ul className="mx-auto flex max-w-3xl flex-col gap-3">
             {messages.map((m) => (
-              <MessageBubble key={m.id} message={m} />
+              <MessageBubble
+                key={m.id}
+                message={m}
+                audio={
+                  replyAudio.has(m.id)
+                    ? { playing: replyAudio.playingId === m.id, onToggle: () => replyAudio.toggle(m.id) }
+                    : undefined
+                }
+              />
             ))}
-            {pending !== null && <PendingBubble content={pending} />}
+            {pending?.kind === 'text' && <PendingBubble content={pending.content} />}
+            {pending?.kind === 'voice' && <TranscribingBubble />}
             {reply.status === 'typing' && <TypingBubble />}
             {reply.status === 'failed' && <ReplyFailed text={reply.text} onRetry={retry} />}
           </ul>
         )}
       </div>
-      <Composer busy={reply.status === 'typing'} onSend={send} onVoice={sendVoiceMessage} />
+      <Composer
+        busy={reply.status === 'typing'}
+        onSend={send}
+        onVoice={sendVoiceMessage}
+        onRecordStart={replyAudio.stop}
+      />
     </>
   )
 }
@@ -210,7 +235,9 @@ function ChatHeader({ title }: { title: string }) {
   )
 }
 
-function MessageBubble({ message }: { message: Message }) {
+type BubbleAudio = { playing: boolean; onToggle: () => void }
+
+function MessageBubble({ message, audio }: { message: Message; audio?: BubbleAudio }) {
   const mine = message.role === 'user'
   return (
     <li className={`animate-fade-up flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
@@ -223,7 +250,36 @@ function MessageBubble({ message }: { message: Message }) {
       >
         {message.content}
       </div>
-      <span className="mt-1 px-1 text-[11px] text-slate-400">{timeFormat.format(new Date(message.created_at))}</span>
+      <span className="mt-1 flex items-center gap-2 px-1 text-[11px] text-slate-400">
+        {timeFormat.format(new Date(message.created_at))}
+        {audio && (
+          <button
+            type="button"
+            onClick={audio.onToggle}
+            aria-pressed={audio.playing}
+            aria-label={audio.playing ? 'Зупинити озвучення' : 'Прослухати ще раз'}
+            className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium transition hover:bg-slate-200/70 ${
+              audio.playing ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            {audio.playing ? <StopIcon className="size-3.5" /> : <SpeakerIcon className="size-3.5" />}
+            {audio.playing ? 'Грає…' : 'Прослухати'}
+          </button>
+        )}
+      </span>
+    </li>
+  )
+}
+
+// Голосове повідомлення, поки сервер його розпізнає.
+function TranscribingBubble() {
+  return (
+    <li className="animate-fade-up flex flex-col items-end" aria-live="polite">
+      <div className="flex items-center gap-2 rounded-2xl rounded-br-md bg-gradient-to-br from-indigo-600 to-violet-600 px-4 py-2.5 text-[15px] text-white/90 opacity-70 shadow-sm">
+        <MicIcon className="size-4 shrink-0" />
+        Розпізнаю…
+        <SpinnerIcon className="size-4 shrink-0 animate-spin" />
+      </div>
     </li>
   )
 }
@@ -285,10 +341,12 @@ function Composer({
   busy,
   onSend,
   onVoice,
+  onRecordStart,
 }: {
   busy: boolean
   onSend: (content: string) => Promise<boolean>
   onVoice: (recording: Recording) => Promise<void>
+  onRecordStart: () => void
 }) {
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -302,6 +360,8 @@ function Composer({
   async function toggleRecording() {
     if (recorder.recording) return recorder.stop()
     setError(null)
+    // Мікрофон не повинен записати голос AI з динаміків.
+    onRecordStart()
     try {
       await recorder.start()
     } catch {
@@ -358,7 +418,7 @@ function Composer({
           {recorder.recording ? (
             <p aria-live="polite" className="flex min-w-0 flex-1 items-center gap-2 py-2 text-[15px] leading-6 text-rose-600">
               <span aria-hidden className="size-2.5 shrink-0 animate-pulse rounded-full bg-rose-500" />
-              Запис… {formatElapsed(recorder.elapsed)} / {formatElapsed(LIMITS.voiceMaxSeconds)}
+              Слухаю… {formatElapsed(recorder.elapsed)} / {formatElapsed(LIMITS.voiceMaxSeconds)}
             </p>
           ) : (
             <textarea
