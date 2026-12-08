@@ -1,8 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { AlertIcon, ArrowLeftIcon, ChatIcon, SendIcon, SpinnerIcon } from '../../components/icons'
+import { AlertIcon, ArrowLeftIcon, ChatIcon, MicIcon, SendIcon, SpeakerIcon, SpinnerIcon, StopIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import { ApiError } from '../../lib/api'
-import { aiFailure, errorText, getRoom, LIMITS, listMessages, retryReply, sendMessage, type Message, type Room } from './api'
+import {
+  aiFailure,
+  errorText,
+  getRoom,
+  LIMITS,
+  listMessages,
+  retryReply,
+  sendMessage,
+  sendVoice,
+  voiceErrorText,
+  type Message,
+  type Room,
+} from './api'
+import { useReplyAudio } from './useReplyAudio'
+import { recordingSupported, useRecorder, type Recording } from './useRecorder'
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
 
@@ -10,6 +24,9 @@ type State =
   | { status: 'loading' }
   | { status: 'error'; message: string; notFound?: boolean }
   | { status: 'ready'; room: Room; messages: Message[] }
+
+// Своє повідомлення, поки сервер його не зберіг: текст або голос, який ще розпізнається.
+type Pending = { kind: 'text'; content: string } | { kind: 'voice' }
 
 // Стан відповіді AI: немає запиту, AI «друкує», або відповідь не вдалася (можна повторити).
 type Reply = { status: 'idle' } | { status: 'typing' } | { status: 'failed'; text: string }
@@ -19,9 +36,10 @@ type Reply = { status: 'idle' } | { status: 'typing' } | { status: 'failed'; tex
 export function ChatPanel({ roomId }: { roomId: number }) {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [pending, setPending] = useState<string | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
   const [reply, setReply] = useState<Reply>({ status: 'idle' })
   const scrollRef = useRef<HTMLDivElement>(null)
+  const replyAudio = useReplyAudio()
 
   useEffect(() => {
     let cancelled = false
@@ -62,7 +80,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   // Надсилає повідомлення й чекає відповіді AI. true: повідомлення збережене (поле можна очистити).
   // Помилку до збереження (мережа, 422) кидає далі, щоб поле вводу її показало.
   async function send(content: string): Promise<boolean> {
-    setPending(content)
+    setPending({ kind: 'text', content })
     setReply({ status: 'typing' })
     try {
       const { user_message, assistant_message } = await sendMessage(roomId, content)
@@ -75,6 +93,35 @@ export function ChatPanel({ roomId }: { roomId: number }) {
         append(failure.userMessage)
         setReply({ status: 'failed', text: failure.text })
         return true
+      }
+      setReply({ status: 'idle' })
+      throw err
+    } finally {
+      setPending(null)
+    }
+  }
+
+  // Голосове повідомлення: те саме, що send, але текст повідомлення дає сервер (розпізнавання).
+  // Помилку до збереження (тиша, формат, STT) кидає далі, щоб поле вводу її показало.
+  async function sendVoiceMessage({ blob, durationSeconds }: Recording) {
+    // Розпізнавання й відповідь AI йдуть одним запитом: показуємо «розпізнаю» і «друкує…» разом.
+    setPending({ kind: 'voice' })
+    setReply({ status: 'typing' })
+    try {
+      const { user_message, assistant_message, audio_base64, audio_mime } = await sendVoice(
+        roomId,
+        blob,
+        durationSeconds,
+      )
+      append(user_message, assistant_message)
+      setReply({ status: 'idle' })
+      if (audio_base64 && audio_mime) replyAudio.add(assistant_message.id, audio_base64, audio_mime)
+    } catch (err) {
+      const failure = aiFailure(err)
+      if (failure?.userMessage) {
+        append(failure.userMessage)
+        setReply({ status: 'failed', text: failure.text })
+        return
       }
       setReply({ status: 'idle' })
       throw err
@@ -146,15 +193,29 @@ export function ChatPanel({ roomId }: { roomId: number }) {
         ) : (
           <ul className="mx-auto flex max-w-3xl flex-col gap-3">
             {messages.map((m) => (
-              <MessageBubble key={m.id} message={m} />
+              <MessageBubble
+                key={m.id}
+                message={m}
+                audio={
+                  replyAudio.has(m.id)
+                    ? { playing: replyAudio.playingId === m.id, onToggle: () => replyAudio.toggle(m.id) }
+                    : undefined
+                }
+              />
             ))}
-            {pending !== null && <PendingBubble content={pending} />}
+            {pending?.kind === 'text' && <PendingBubble content={pending.content} />}
+            {pending?.kind === 'voice' && <TranscribingBubble />}
             {reply.status === 'typing' && <TypingBubble />}
             {reply.status === 'failed' && <ReplyFailed text={reply.text} onRetry={retry} />}
           </ul>
         )}
       </div>
-      <Composer busy={reply.status === 'typing'} onSend={send} />
+      <Composer
+        busy={reply.status === 'typing'}
+        onSend={send}
+        onVoice={sendVoiceMessage}
+        onRecordStart={replyAudio.stop}
+      />
     </>
   )
 }
@@ -174,7 +235,9 @@ function ChatHeader({ title }: { title: string }) {
   )
 }
 
-function MessageBubble({ message }: { message: Message }) {
+type BubbleAudio = { playing: boolean; onToggle: () => void }
+
+function MessageBubble({ message, audio }: { message: Message; audio?: BubbleAudio }) {
   const mine = message.role === 'user'
   return (
     <li className={`animate-fade-up flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
@@ -187,7 +250,36 @@ function MessageBubble({ message }: { message: Message }) {
       >
         {message.content}
       </div>
-      <span className="mt-1 px-1 text-[11px] text-slate-400">{timeFormat.format(new Date(message.created_at))}</span>
+      <span className="mt-1 flex items-center gap-2 px-1 text-[11px] text-slate-400">
+        {timeFormat.format(new Date(message.created_at))}
+        {audio && (
+          <button
+            type="button"
+            onClick={audio.onToggle}
+            aria-pressed={audio.playing}
+            aria-label={audio.playing ? 'Зупинити озвучення' : 'Прослухати ще раз'}
+            className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium transition hover:bg-slate-200/70 ${
+              audio.playing ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            {audio.playing ? <StopIcon className="size-3.5" /> : <SpeakerIcon className="size-3.5" />}
+            {audio.playing ? 'Грає…' : 'Прослухати'}
+          </button>
+        )}
+      </span>
+    </li>
+  )
+}
+
+// Голосове повідомлення, поки сервер його розпізнає.
+function TranscribingBubble() {
+  return (
+    <li className="animate-fade-up flex flex-col items-end" aria-live="polite">
+      <div className="flex items-center gap-2 rounded-2xl rounded-br-md bg-gradient-to-br from-indigo-600 to-violet-600 px-4 py-2.5 text-[15px] text-white/90 opacity-70 shadow-sm">
+        <MicIcon className="size-4 shrink-0" />
+        Розпізнаю…
+        <SpinnerIcon className="size-4 shrink-0 animate-spin" />
+      </div>
     </li>
   )
 }
@@ -242,11 +334,40 @@ function ReplyFailed({ text, onRetry }: { text: string; onRetry: () => void }) {
   )
 }
 
+const formatElapsed = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+
 // busy: AI готує відповідь, поле вводу заблоковане.
-function Composer({ busy, onSend }: { busy: boolean; onSend: (content: string) => Promise<boolean> }) {
+function Composer({
+  busy,
+  onSend,
+  onVoice,
+  onRecordStart,
+}: {
+  busy: boolean
+  onSend: (content: string) => Promise<boolean>
+  onVoice: (recording: Recording) => Promise<void>
+  onRecordStart: () => void
+}) {
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const recorder = useRecorder({
+    maxSeconds: LIMITS.voiceMaxSeconds,
+    onDone: (recording) => onVoice(recording).catch((err) => setError(voiceErrorText(err))),
+  })
+
+  // Мікрофон-перемикач: перший клік вмикає запис, другий зупиняє й надсилає.
+  async function toggleRecording() {
+    if (recorder.recording) return recorder.stop()
+    setError(null)
+    // Мікрофон не повинен записати голос AI з динаміків.
+    onRecordStart()
+    try {
+      await recorder.start()
+    } catch {
+      setError('Немає доступу до мікрофона. Дозвольте його в налаштуваннях браузера.')
+    }
+  }
 
   // Після відповіді AI повертаємо фокус у поле.
   useEffect(() => {
@@ -294,22 +415,45 @@ function Composer({ busy, onSend }: { busy: boolean; onSend: (content: string) =
           </p>
         )}
         <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-1.5 pl-4 transition focus-within:border-indigo-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-indigo-100">
-          <textarea
-            ref={inputRef}
-            autoFocus
-            rows={1}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={onKeyDown}
-            maxLength={LIMITS.contentMax}
-            disabled={busy}
-            placeholder={busy ? 'AI відповідає…' : 'Напишіть повідомлення…'}
-            aria-label="Повідомлення"
-            className="max-h-[200px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
-          />
+          {recorder.recording ? (
+            <p aria-live="polite" className="flex min-w-0 flex-1 items-center gap-2 py-2 text-[15px] leading-6 text-rose-600">
+              <span aria-hidden className="size-2.5 shrink-0 animate-pulse rounded-full bg-rose-500" />
+              Слухаю… {formatElapsed(recorder.elapsed)} / {formatElapsed(LIMITS.voiceMaxSeconds)}
+            </p>
+          ) : (
+            <textarea
+              ref={inputRef}
+              autoFocus
+              rows={1}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={onKeyDown}
+              maxLength={LIMITS.contentMax}
+              disabled={busy}
+              placeholder={busy ? 'AI відповідає…' : 'Напишіть повідомлення…'}
+              aria-label="Повідомлення"
+              className="max-h-[200px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
+            />
+          )}
+          {recordingSupported() && (
+            <button
+              type="button"
+              onClick={toggleRecording}
+              disabled={busy}
+              aria-pressed={recorder.recording}
+              aria-label={recorder.recording ? 'Зупинити запис і надіслати' : 'Записати голосове повідомлення'}
+              className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition focus-visible:ring-4 focus-visible:outline-none disabled:cursor-not-allowed disabled:text-slate-300 ${
+                recorder.recording
+                  ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 hover:bg-rose-600 focus-visible:ring-rose-200'
+                  : 'text-slate-500 hover:bg-slate-200/70 hover:text-slate-700 focus-visible:ring-indigo-200'
+              }`}
+            >
+              {recorder.recording ? <StopIcon className="size-5" /> : <MicIcon className="size-5" />}
+            </button>
+          )}
           <button
             type="submit"
-            disabled={busy || !text.trim()}
+            disabled={busy || recorder.recording || !text.trim()}
             aria-label="Надіслати"
             className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-fuchsia-600 text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-indigo-200 focus-visible:outline-none disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
           >

@@ -1,5 +1,7 @@
 from pathlib import Path
+from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # .env лежить у корені репозиторію (поруч з docker-compose.yml)
@@ -19,6 +21,22 @@ class Settings(BaseSettings):
     ai_max_tokens: int = 4096
     # Звідки фронтенд може звертатися до API (CORS). У .env: CORS_ORIGINS=["http://localhost:5173"]
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    # ===================== VOICE (OpenAI STT / TTS) =====================
+    # Ключ OpenAI: порожній дозволено, застосунок стартує; голосовий запит без ключа дасть помилку.
+    openai_api_key: str = ""
+    # Розпізнавання мовлення (speech-to-text)
+    stt_model: str = "gpt-4o-transcribe"
+    stt_language: str = "en"  # ISO-639-1, підказка моделі; порожній рядок = автовизначення
+    # Синтез мовлення (text-to-speech)
+    tts_model: str = "gpt-4o-mini-tts-2025-12-15"
+    tts_voice: str = "marin"
+    tts_instructions: str = ""  # тон / манера голосу, порожньо = за замовчуванням моделі
+    tts_speed: float = Field(default=1.0, ge=0.25, le=4.0)
+    tts_format: Literal["mp3", "opus", "aac", "flac", "wav", "pcm"] = "mp3"
+    # Ліміти вхідного аудіо (OpenAI приймає файли до 25 МБ)
+    voice_max_audio_mb: float = Field(default=10, gt=0, le=25)
+    voice_max_duration_seconds: int = Field(default=120, gt=0)
     # Обов'язковий: без JWT_SECRET у .env застосунок не запуститься.
     jwt_secret: str
 

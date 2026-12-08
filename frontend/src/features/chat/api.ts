@@ -11,7 +11,7 @@ export type Message = {
 }
 
 // Ті самі обмеження, що й у бекенді.
-export const LIMITS = { titleMax: 200, contentMax: 4000, roomsPage: 100, messagesPage: 200 }
+export const LIMITS = { titleMax: 200, contentMax: 4000, roomsPage: 100, messagesPage: 200, voiceMaxSeconds: 120 }
 
 export function listRooms() {
   return apiGet<Room[]>(`/rooms?limit=${LIMITS.roomsPage}`)
@@ -36,6 +36,34 @@ export type MessageExchange = { user_message: Message; assistant_message: Messag
 
 export function sendMessage(roomId: number, content: string) {
   return apiPost<MessageExchange>(`/rooms/${roomId}/messages`, { content })
+}
+
+// Голосове повідомлення: запис іде на сервер, там розпізнається, зберігається,
+// AI відповідає й озвучує. audio_base64 = null, якщо озвучити не вдалося.
+export type VoiceExchange = MessageExchange & { audio_base64: string | null; audio_mime: string | null }
+
+export function sendVoice(roomId: number, audio: Blob, durationSeconds: number) {
+  const form = new FormData()
+  const ext = audio.type.includes('mp4') ? 'mp4' : audio.type.includes('ogg') ? 'ogg' : 'webm'
+  form.append('audio', audio, `voice.${ext}`)
+  form.append('duration_seconds', durationSeconds.toFixed(1))
+  return apiPost<VoiceExchange>(`/rooms/${roomId}/voice`, form)
+}
+
+// Помилки голосу, коли нічого не збереглося (повідомлення від AI-збою обробляє aiFailure).
+export function voiceErrorText(err: unknown) {
+  if (err instanceof ApiError) {
+    if (err.status === 413) return 'Запис завеликий. Спробуйте коротше.'
+    if (err.status === 415) return 'Браузер записав аудіо у форматі, який сервер не приймає.'
+    if (err.status === 422) {
+      if (err.detail === 'No speech recognized') return 'Не вдалося розібрати мовлення. Спробуйте ще раз, ближче до мікрофона.'
+      if (err.detail === 'Audio is too long') return 'Запис задовгий.'
+      return 'Не вдалося обробити запис.'
+    }
+    if (err.status === 503) return 'Розпізнавання мовлення не налаштоване: додайте OPENAI_API_KEY у .env бекенду.'
+    if (err.status === 502) return 'Не вдалося розпізнати мовлення. Спробуйте ще раз.'
+  }
+  return errorText(err)
 }
 
 // Повторити відповідь AI на останнє повідомлення, яке лишилося без відповіді.

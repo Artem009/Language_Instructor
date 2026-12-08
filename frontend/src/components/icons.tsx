@@ -76,3 +76,12 @@ export const ArrowLeftIcon = (p: IconProps) => (
 export const SparklesIcon = (p: IconProps) => (
   <svg {...base} {...p}><path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.9L12 18.5l-1.8-5.8-5.7-1.9L10.2 9 12 3.5ZM19 16l.7 2 2 .8-2 .7L19 21.5l-.7-2-2-.7 2-.8.7-2Z" /></svg>
 )
+export const MicIcon = (p: IconProps) => (
+  <svg {...base} {...p}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" /></svg>
+)
+export const StopIcon = (p: IconProps) => (
+  <svg {...base} {...p}><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" /></svg>
+)
+export const SpeakerIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M4 9.5h3l4.5-4v13l-4.5-4H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg>
+)
