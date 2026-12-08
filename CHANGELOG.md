@@ -7,6 +7,21 @@
 
 ### Додано
 
+- **AI відповідає в чатах**: `POST /rooms/{room_id}/messages` тепер покроково зберігає й одразу комітить повідомлення користувача, надсилає AI всю історію кімнати (у хронологічному порядку, без ліміту), зберігає відповідь як повідомлення `role = assistant` з `user_id = NULL` і повертає обидва: `{"user_message": ..., "assistant_message": ...}`. Якщо AI впав, повідомлення користувача лишається в базі, а API повертає `502` (запит до AI не вдався) або `503` (немає `ANTHROPIC_API_KEY`) з `detail = {"message", "user_message"}`. Новий `POST /rooms/{room_id}/messages/reply` повторює відповідь AI на останнє повідомлення без відповіді (`409`, якщо відповідати нема на що). Системний промпт: порожня заготовка `SYSTEM_PROMPT` в `app/modules/ai/prompts.py` (порожній не надсилається). Без LangGraph.
+- **Міграція `messages`**: `user_id` тепер nullable, CHECK `ck_messages_role_author`: `user` має `user_id`, `assistant` не має. `MessageRead.user_id` може бути `null`.
+- **Фронтенд, відповіді AI**: своє повідомлення з'являється одразу, далі індикатор «друкує…» (три крапки), поле вводу заблоковане до відповіді. Якщо AI не відповів, у стрічці плашка з кнопкою «Повторити»; вона ж з'являється при відкритті чату, якщо останнє повідомлення лишилося без відповіді.
+
+- **Модуль AI: репозиторій і сервіс** (`app/modules/ai/`): `AnthropicRepository.send(*, messages)` у `repository.py` — єдине місце, що звертається до API Anthropic (через `langchain-anthropic`, один клієнт на застосунок, створюється при першому запиті). Сервіс `generate_reply(*, messages, system=None)` перевіряє ключ (`AIKeyNotConfigured`), збирає діалог і системний промпт, викликає репозиторій і перетворює помилки API на `AIRequestFailed`. Модель і ключ задаються в `.env` у корені: `AI_MODEL` (за замовчуванням `claude-haiku-5-5`, Claude Haiku 5.5) і `ANTHROPIC_API_KEY`. Роутера й зв'язку з чатами поки немає.
+
+- **Вхід, дашборд і чати у фронтенді**:
+  - Сторінка входу `/login` у тому ж стилі, що й реєстрація; посилання між входом і реєстрацією працюють.
+  - JWT зберігається в `localStorage` (`li:token`) і надсилається в `Authorization: Bearer`. Мінімальний роутер на History API (`/login`, `/register`, `/`, `/chats/:id`) із захистом маршрутів: без токена перекидає на вхід, з токеном сторінки входу й реєстрації ведуть на дашборд. Відповідь `401` стирає токен і повертає на вхід.
+  - Після реєстрації користувач одразу авторизований і потрапляє на дашборд; зверху один раз з'являється вітальний тост, що закривається хрестиком (після перезавантаження вже не показується). Окремий екран успіху реєстрації прибрано.
+  - Дашборд: ліворуч список чатів (кімнат) і кнопка «Новий чат» з полем назви, внизу ім'я, email і кнопка виходу (`POST /users/logout`). Праворуч вибраний чат: стрічка повідомлень (останні 200), поле вводу (Enter надсилає, Shift+Enter новий рядок). Без real-time: повідомлення додається після відповіді сервера. Адаптивно для телефона (список і чат на окремих екранах).
+  - Порожні поля форм більше не підсвічуються при втраті фокусу (лише при відправці), щоб форма не «стрибала» під курсором.
+
+- **Фронтенд на React** (`frontend/`): Vite + React 19 + TypeScript + Tailwind CSS 4, шрифт Inter підключено локально (`@fontsource-variable/inter`), без сторонніх сервісів. Сторінка реєстрації: бренд-панель з прикладом розмови (на десктопі), форма з іменем, email і паролем, перевірка полів як у бекенді, індикатор надійності пароля, показ/приховування пароля, стан завантаження, помилки `409` (email зайнятий), `422` і недоступного сервера, екран успіху. Адаптивна для телефона. Адреса API у `VITE_API_URL`. Запуск: `cd frontend && npm install && npm run dev`.
+- **CORS у бекенді**: `CORSMiddleware` з дозволеними адресами з `CORS_ORIGINS` (за замовчуванням Vite dev-сервер `http://localhost:5173`).
 - **Docker Compose з Postgres 17** (`64eeadb`): база для розробки на порту 5432 (дані у volume `db_data`) і окрема тестова база на 5433 (профіль `test`, дані в пам'яті). Налаштування через `.env`, шаблон у `.env.example`, `.env` у `.gitignore`.
 - **Backend на FastAPI з health-чеком** (`4cd75cd`): `GET /health` повертає `OK` зі статусом 200.
 - **Підключення до БД через SQLAlchemy 2** (`5696e29`): async-рушій з asyncpg, фабрика сесій, залежність `get_db`, закриття пулу при зупинці. Ендпоінт `GET /health/db` перевіряє зв'язок з базою.
@@ -27,10 +42,25 @@
 - **Міграція таблиці `messages`**: `id`, `room_id` (FK на `rooms`, каскадне видалення), `user_id` (FK на `users`, каскадне видалення, індекс), `content` (text), `created_at` (з часовим поясом, `now()`). Індекс `(room_id, created_at)` для історії кімнати. Полів для AI поки немає. Модель у `app/modules/messages/models.py`.
 - **Модуль messages** (`schemas.py`, `repository.py`, `service.py`): `MessageCreate` / `MessageRead`, `MessageRepository` (`add`, `get_last_by_room_id`), сервіси `create_message` і `get_room_messages` (останні N повідомлень у хронологічному порядку, за замовчуванням 50, максимум 200). Обидва сервіси перевіряють, що користувач є учасником кімнати, інакше `NotRoomMember`. Ендпоінтів і AI поки немає.
 - **Модуль ai** (`app/modules/ai/`): сервіс `generate_reply(messages=..., system=...)` надсилає діалог моделі Claude Haiku 5.5 (`claude-haiku-5-5`) через LangChain (`langchain-anthropic`, `ChatAnthropic`) і повертає текст відповіді. Ключ у `ANTHROPIC_API_KEY` (порожній у `.env.example`), модель у `AI_MODEL`. Без ключа `AIKeyNotConfigured`, помилка API дає `AIRequestFailed`. Ендпоінтів і промптів поки немає.
+- **Ендпоінти кімнат `/rooms`** (Bearer, модуль `app/modules/rooms/router.py`):
+  - `POST /rooms` створює кімнату і додає автора в `room_members` в одній транзакції (репозиторії лише `flush`, сервіс робить один `commit`), відповідь `201`.
+  - `GET /rooms?limit=20&offset=0` повертає кімнати поточного користувача, найновіші першими (`limit` 1–100).
+  - `GET /rooms/{id}`, `PATCH /rooms/{id}` (`{"title": ...}`), `DELETE /rooms/{id}` (`204`).
+  - Чужа або неіснуюча кімната дає `404`. Змінювати й видаляти може будь-який учасник (ролей власника поки немає).
+  - Видалення в одній транзакції прибирає спершу повідомлення, потім зв'язки `room_members`, потім саму кімнату. Користувачів не чіпає.
+  - Нові методи репозиторіїв: `RoomRepository.update_title` / `delete`, `RoomMemberRepository.delete_by_room_id`, `MessageRepository.delete_by_room_id`; `get_rooms_by_user_id` тепер з `limit` / `offset`. Сервіс `create_room` тепер приймає `user_id`.
+- **Ендпоінти повідомлень `/rooms/{room_id}/messages`** (Bearer, модуль `app/modules/messages/router.py`). Поки лише повідомлення користувача, без AI:
+  - `POST /rooms/{room_id}/messages` (`{"content": ...}`) зберігає повідомлення поточного користувача з `role = "user"`, відповідь `201`.
+  - `GET /rooms/{room_id}/messages?limit=50&offset=0&order=desc` повертає повідомлення кімнати за датою створення: `desc` (найновіші першими, за замовчуванням) або `asc`; `limit` 1–200.
+  - `GET /rooms/{room_id}/messages/{id}` (будь-який учасник кімнати), `PATCH /rooms/{room_id}/messages/{id}` (`{"content": ...}`), `DELETE /rooms/{room_id}/messages/{id}` (`204`). Змінювати й видаляти може лише автор повідомлення.
+  - Чужа або неіснуюча кімната дає `404 Room not found`; неіснуюче повідомлення, повідомлення з іншої кімнати чи чуже (для зміни й видалення) дає `404 Message not found`.
+  - Міграція `960942ee37fe`: колонка `messages.role` (`varchar(16)`, NOT NULL, за замовчуванням `'user'`, CHECK `role IN ('user', 'assistant')`); наявні рядки отримують `'user'`. Enum `MessageRole` у моделі, поле `role` у `MessageRead`.
+  - Нові методи `MessageRepository`: `get_in_room`, `get_page_by_room_id`, `update_content`, `delete`. Нові сервіси `list_room_messages`, `get_message`, `update_message`, `delete_message`; схема `MessageUpdate`.
 - **Налаштування голосу в `.env`** (крок 1 голосового режиму): у `Settings` і `.env.example` додано `OPENAI_API_KEY` (порожній), `STT_MODEL` (`gpt-4o-transcribe`), `STT_LANGUAGE` (`en`), `TTS_MODEL` (`gpt-4o-mini-tts-2025-12-15`), `TTS_VOICE` (`marin`), `TTS_INSTRUCTIONS` (тон, порожній), `TTS_SPEED` (`1.0`, 0.25–4.0), `TTS_FORMAT` (`mp3`), ліміти `VOICE_MAX_AUDIO_MB` (`10`, макс. 25) і `VOICE_MAX_DURATION_SECONDS` (`120`). Усі параметри AI і голосу тепер в одному місці, кореневому `.env`. Коду, що їх використовує, і залежності `openai` поки немає.
 
 ### Змінено
 
+- **`POST /users/register` тепер одразу авторизує**: створює сесію (Postgres + ключі Redis) і повертає `{"access_token": "...", "user": {...}}`. Спільну логіку логіну й реєстрації винесено в сервіс `start_session(db, *, redis, user)` у модулі users.
 - **Доступ до БД лише через репозиторії** (правило проєкту): `users/service.py`, `sessions/service.py` і `sessions/dependencies.py` більше не звертаються до SQLAlchemy напряму, а викликають `UserRepository` / `SessionRepository`. Сервіси лише керують транзакцією (`commit`/`rollback`). `get_current_user` тепер повертає `UserRead` (без пароля). Поведінка API не змінилася.
 - **Коментарі-кроки в сервісах**: у багатокрокових функціях сервісів users і sessions додано заголовок функції та коментар для кожного кроку (`# ===== LOGIN =====`, `# ===== VERIFY PASSWORD =====` тощо). Логіка не змінилася.
 - **Keyword-only аргументи**: у функціях сервісів і методах репозиторіїв users і sessions усі аргументи, крім `db` / `self`, передаються лише за іменем (через `*`), наприклад `create_session(db, user_id=...)`. Виклики в router і dependencies оновлено. Поведінка API не змінилася.

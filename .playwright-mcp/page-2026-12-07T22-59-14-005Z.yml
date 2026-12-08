@@ -1,0 +1,28 @@
+- main [ref=f2e4]:
+  - generic [ref=f2e5]:
+    - generic [ref=f2e6]: Language Instructor
+    - generic [ref=f2e11]:
+      - heading "Створіть акаунт" [level=1] [ref=f2e12]
+      - paragraph [ref=f2e13]: Кілька секунд, і можна починати практикувати англійську.
+      - generic [ref=f2e14]:
+        - generic [ref=f2e15]:
+          - generic [ref=f2e16]: Ім'я
+          - textbox "Ім'я" [active] [ref=f2e18]:
+            - /placeholder: Як до вас звертатися?
+        - generic [ref=f2e19]:
+          - generic [ref=f2e20]: Email
+          - textbox "Email" [ref=f2e22]:
+            - /placeholder: you@example.com
+        - generic [ref=f2e23]:
+          - generic [ref=f2e24]: Пароль
+          - generic [ref=f2e25]:
+            - textbox "Пароль" [ref=f2e26]:
+              - /placeholder: Щонайменше 8 символів
+            - button "Показати пароль" [ref=f2e27]
+          - generic [ref=f2e31]: Мінімум 8 символів
+        - button "Створити акаунт" [ref=f2e39]
+        - paragraph [ref=f2e40]:
+          - text: Уже маєте акаунт?
+          - link "Увійти" [ref=f2e41] [cursor=pointer]:
+            - /url: /login
+    - paragraph [ref=f2e42]: Ваші дані зберігаються лише на нашому сервері.

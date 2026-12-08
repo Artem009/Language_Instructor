@@ -1,0 +1,35 @@
+- generic [ref=f7e39]:
+  - complementary [ref=f7e40]:
+    - generic [ref=f7e41]: Language Instructor
+    - generic [ref=f7e86]:
+      - generic [ref=f7e87]:
+        - textbox "Назва чату" [active] [ref=f7e88]:
+          - /placeholder: Тема, напр. Travel plans
+        - button "Скасувати" [ref=f7e89]
+      - paragraph [ref=f7e93]: Введіть назву чату
+      - button "Створити" [ref=f7e92]
+    - navigation "Чати" [ref=f7e50]:
+      - paragraph [ref=f7e51]: Ваші чати
+      - list [ref=f7e52]:
+        - listitem [ref=f7e53]:
+          - link "Job interview 8 груд." [ref=f7e54] [cursor=pointer]:
+            - /url: /chats/4
+            - generic [ref=f7e58]:
+              - generic [ref=f7e59]: Job interview
+              - generic [ref=f7e60]: 8 груд.
+        - listitem [ref=f7e61]:
+          - link "Travel plans 8 груд." [ref=f7e62] [cursor=pointer]:
+            - /url: /chats/3
+            - generic [ref=f7e66]:
+              - generic [ref=f7e67]: Travel plans
+              - generic [ref=f7e68]: 8 груд.
+    - generic [ref=f7e69]:
+      - generic [ref=f7e70]: E
+      - generic [ref=f7e71]:
+        - paragraph [ref=f7e72]: E2E Tester 2
+        - paragraph [ref=f7e73]: e2e_20261208_b2@example.com
+      - button "Вийти" [ref=f7e74]
+  - main [ref=f7e78]:
+    - generic [ref=f7e80]:
+      - heading "Оберіть чат" [level=2] [ref=f7e84]
+      - paragraph [ref=f7e85]: Виберіть чат ліворуч або створіть новий на будь-яку тему.

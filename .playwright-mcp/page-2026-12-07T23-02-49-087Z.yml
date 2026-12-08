@@ -1,0 +1,40 @@
+- generic [ref=f3e3]:
+  - complementary [ref=f3e4]:
+    - generic [ref=f3e5]: Language Instructor
+    - button "Новий чат" [ref=f3e78]
+    - navigation "Чати" [ref=f3e14]:
+      - paragraph [ref=f3e15]: Ваші чати
+      - list [ref=f3e16]:
+        - listitem [ref=f3e81]:
+          - link "Job interview 8 груд." [ref=f3e82] [cursor=pointer]:
+            - /url: /chats/4
+            - generic [ref=f3e86]:
+              - generic [ref=f3e87]: Job interview
+              - generic [ref=f3e88]: 8 груд.
+        - listitem [ref=f3e17]:
+          - link "Travel plans 8 груд." [ref=f3e18] [cursor=pointer]:
+            - /url: /chats/3
+            - generic [ref=f3e22]:
+              - generic [ref=f3e23]: Travel plans
+              - generic [ref=f3e24]: 8 груд.
+    - generic [ref=f3e25]:
+      - generic [ref=f3e26]: E
+      - generic [ref=f3e27]:
+        - paragraph [ref=f3e28]: E2E Tester 2
+        - paragraph [ref=f3e29]: e2e_20261208_b2@example.com
+      - button "Вийти" [ref=f3e30]
+  - main [ref=f3e34]:
+    - heading "Job interview" [level=1] [ref=f3e139]
+    - list [ref=f3e141]:
+      - listitem [ref=f3e142]:
+        - generic [ref=f3e143]: Tomorrow I have a job interview for a developer position.
+        - generic [ref=f3e144]: 01:02
+      - listitem [ref=f3e145]:
+        - generic [ref=f3e146]: Can you help me practice common questions?
+        - generic [ref=f3e147]: 01:02
+    - generic [ref=f3e149]:
+      - generic [ref=f3e150]:
+        - textbox "Повідомлення" [active] [ref=f3e151]:
+          - /placeholder: Напишіть повідомлення…
+        - button "Надіслати" [disabled] [ref=f3e152]
+      - paragraph [ref=f3e155]: Enter — надіслати, Shift+Enter — новий рядок

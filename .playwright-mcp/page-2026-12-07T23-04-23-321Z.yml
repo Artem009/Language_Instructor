@@ -1,0 +1,23 @@
+- main [ref=f7e4]:
+  - generic [ref=f7e5]:
+    - generic [ref=f7e6]: Language Instructor
+    - generic [ref=f7e11]:
+      - heading "З поверненням!" [level=1] [ref=f7e12]
+      - paragraph [ref=f7e13]: Увійдіть, щоб продовжити розмови англійською.
+      - generic [ref=f7e14]:
+        - generic [ref=f7e15]:
+          - generic [ref=f7e16]: Email
+          - textbox "Email" [active] [ref=f7e18]:
+            - /placeholder: you@example.com
+        - generic [ref=f7e19]:
+          - generic [ref=f7e20]: Пароль
+          - generic [ref=f7e21]:
+            - textbox "Пароль" [ref=f7e22]:
+              - /placeholder: Ваш пароль
+            - button "Показати пароль" [ref=f7e23]
+        - button "Увійти" [ref=f7e27]
+        - paragraph [ref=f7e28]:
+          - text: Ще немає акаунта?
+          - link "Зареєструватися" [ref=f7e29] [cursor=pointer]:
+            - /url: /register
+    - paragraph [ref=f7e30]: Ваші дані зберігаються лише на нашому сервері.

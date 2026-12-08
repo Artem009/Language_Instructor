@@ -1,35 +1,251 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.messages.models import Message
+from app.modules.ai.prompts import SYSTEM_PROMPT
+from app.modules.ai.schemas import AIChatMessage
+from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed, generate_reply
+from app.modules.messages.models import Message, MessageRole
 from app.modules.messages.repository import MessageRepository
-from app.modules.messages.schemas import MessageCreate, MessageRead
+from app.modules.messages.schemas import (
+    MessageCreate,
+    MessageExchange,
+    MessageRead,
+    MessageUpdate,
+    SortOrder,
+)
 from app.modules.room_members.service import is_member
 
 HISTORY_LIMIT_DEFAULT = 50
 HISTORY_LIMIT_MAX = 200
 
+MESSAGES_LIMIT_DEFAULT = 50
+MESSAGES_LIMIT_MAX = 200
+
 
 class NotRoomMember(Exception):
-    pass
+    """Кімнати немає або користувач не її учасник (назовні це 404)."""
+
+
+class MessageNotFound(Exception):
+    """Повідомлення немає в цій кімнаті або користувач не його автор (назовні це 404)."""
+
+
+class NothingToReply(Exception):
+    """Останнє повідомлення кімнати не від користувача: відповідати AI нема на що (назовні це 409)."""
+
+
+class AIReplyFailed(Exception):
+    """AI не відповів. Повідомлення користувача (якщо було) вже збережене в базі."""
+
+    def __init__(
+        self, *, user_message: MessageRead | None = None, not_configured: bool = False
+    ) -> None:
+        super().__init__("AI reply failed")
+        self.user_message = user_message
+        self.not_configured = not_configured
+
+
+async def _get_own_message(
+    db: AsyncSession, *, room_id: int, message_id: int, user_id: int
+) -> Message:
+    """Власне повідомлення користувача в кімнаті, де він учасник."""
+    # ========================== GET OWN MESSAGE ==========================
+
+    # ===================== CHECK USER IS ROOM MEMBER =====================
+    if not await is_member(db, room_id=room_id, user_id=user_id):
+        raise NotRoomMember
+
+    # ===================== GET MESSAGE FROM ROOM =====================
+    message = await MessageRepository(db).get_in_room(
+        room_id=room_id, message_id=message_id
+    )
+
+    # ===================== CHECK USER IS AUTHOR =====================
+    if message is None or message.user_id != user_id:
+        raise MessageNotFound
+    return message
+
+
+async def _generate_assistant_reply(db: AsyncSession, *, room_id: int) -> MessageRead:
+    """Надсилає AI всю історію кімнати, зберігає й комітить його відповідь (role = assistant).
+
+    Помилки AI (AIKeyNotConfigured, AIRequestFailed) пробрасує далі: вирішує той, хто викликав.
+    """
+    # ========================== GENERATE ASSISTANT REPLY ==========================
+    repo = MessageRepository(db)
+
+    # ===================== LOAD FULL ROOM HISTORY =====================
+    history = await repo.get_all_by_room_id(room_id=room_id)
+
+    # ===================== ASK AI =====================
+    reply = await generate_reply(
+        messages=[AIChatMessage(role=m.role, content=m.content) for m in history],
+        system=SYSTEM_PROMPT or None,
+    )
+
+    # ===================== SAVE ASSISTANT MESSAGE =====================
+    message = await repo.add(
+        message=Message(
+            room_id=room_id,
+            user_id=None,
+            role=MessageRole.ASSISTANT.value,
+            content=reply,
+        )
+    )
+
+    # ===================== COMMIT AND RETURN MESSAGE =====================
+    await db.commit()
+    return MessageRead.model_validate(message)
 
 
 async def create_message(
     db: AsyncSession, *, room_id: int, user_id: int, data: MessageCreate
-) -> MessageRead:
+) -> MessageExchange:
+    """Зберігає повідомлення користувача (role = user) і відповідь AI на нього."""
     # ========================== CREATE MESSAGE ==========================
 
     # ===================== CHECK USER IS ROOM MEMBER =====================
     if not await is_member(db, room_id=room_id, user_id=user_id):
         raise NotRoomMember
 
-    # ===================== SAVE MESSAGE =====================
+    # ===================== SAVE USER MESSAGE =====================
     message = await MessageRepository(db).add(
-        message=Message(room_id=room_id, user_id=user_id, content=data.content)
+        message=Message(
+            room_id=room_id,
+            user_id=user_id,
+            role=MessageRole.USER.value,
+            content=data.content,
+        )
+    )
+
+    # ===================== COMMIT USER MESSAGE =====================
+    # Комітимо до виклику AI: якщо AI впаде, повідомлення користувача не загубиться.
+    await db.commit()
+    user_message = MessageRead.model_validate(message)
+
+    # ===================== GET AI REPLY =====================
+    try:
+        assistant_message = await _generate_assistant_reply(db, room_id=room_id)
+    except AIKeyNotConfigured as exc:
+        raise AIReplyFailed(user_message=user_message, not_configured=True) from exc
+    except AIRequestFailed as exc:
+        raise AIReplyFailed(user_message=user_message) from exc
+
+    # ===================== RETURN BOTH MESSAGES =====================
+    return MessageExchange(user_message=user_message, assistant_message=assistant_message)
+
+
+async def retry_reply(db: AsyncSession, *, room_id: int, user_id: int) -> MessageRead:
+    """Повторює відповідь AI, якщо останнє повідомлення кімнати лишилося без неї."""
+    # ========================== RETRY REPLY ==========================
+
+    # ===================== CHECK USER IS ROOM MEMBER =====================
+    if not await is_member(db, room_id=room_id, user_id=user_id):
+        raise NotRoomMember
+
+    # ===================== CHECK LAST MESSAGE WAITS FOR REPLY =====================
+    last = await MessageRepository(db).get_last_by_room_id(room_id=room_id, limit=1)
+    if not last or last[0].role != MessageRole.USER.value:
+        raise NothingToReply
+
+    # ===================== GET AI REPLY =====================
+    try:
+        return await _generate_assistant_reply(db, room_id=room_id)
+    except AIKeyNotConfigured as exc:
+        raise AIReplyFailed(not_configured=True) from exc
+    except AIRequestFailed as exc:
+        raise AIReplyFailed() from exc
+
+
+async def list_room_messages(
+    db: AsyncSession,
+    *,
+    room_id: int,
+    user_id: int,
+    limit: int = MESSAGES_LIMIT_DEFAULT,
+    offset: int = 0,
+    order: SortOrder = SortOrder.DESC,
+) -> list[MessageRead]:
+    """Сторінка повідомлень кімнати, відсортована за датою (за замовчуванням найновіші першими)."""
+    # ========================== LIST ROOM MESSAGES ==========================
+
+    # ===================== CHECK USER IS ROOM MEMBER =====================
+    if not await is_member(db, room_id=room_id, user_id=user_id):
+        raise NotRoomMember
+
+    # ===================== NORMALIZE PAGINATION =====================
+    limit = max(1, min(limit, MESSAGES_LIMIT_MAX))
+    offset = max(0, offset)
+
+    # ===================== GET MESSAGES PAGE =====================
+    messages = await MessageRepository(db).get_page_by_room_id(
+        room_id=room_id, limit=limit, offset=offset, order=order
+    )
+
+    # ===================== RETURN MESSAGES =====================
+    return [MessageRead.model_validate(m) for m in messages]
+
+
+async def get_message(
+    db: AsyncSession, *, room_id: int, message_id: int, user_id: int
+) -> MessageRead:
+    """Будь-яке повідомлення кімнати, якщо користувач її учасник."""
+    # ========================== GET MESSAGE ==========================
+
+    # ===================== CHECK USER IS ROOM MEMBER =====================
+    if not await is_member(db, room_id=room_id, user_id=user_id):
+        raise NotRoomMember
+
+    # ===================== GET MESSAGE FROM ROOM =====================
+    message = await MessageRepository(db).get_in_room(
+        room_id=room_id, message_id=message_id
+    )
+    if message is None:
+        raise MessageNotFound
+
+    # ===================== RETURN MESSAGE =====================
+    return MessageRead.model_validate(message)
+
+
+async def update_message(
+    db: AsyncSession,
+    *,
+    room_id: int,
+    message_id: int,
+    user_id: int,
+    data: MessageUpdate,
+) -> MessageRead:
+    """Змінює текст. Лише автор повідомлення."""
+    # ========================== UPDATE MESSAGE ==========================
+
+    # ===================== GET OWN MESSAGE =====================
+    message = await _get_own_message(
+        db, room_id=room_id, message_id=message_id, user_id=user_id
+    )
+
+    # ===================== UPDATE CONTENT =====================
+    message = await MessageRepository(db).update_content(
+        message=message, content=data.content
     )
 
     # ===================== COMMIT AND RETURN MESSAGE =====================
     await db.commit()
     return MessageRead.model_validate(message)
+
+
+async def delete_message(
+    db: AsyncSession, *, room_id: int, message_id: int, user_id: int
+) -> None:
+    """Видаляє повідомлення. Лише автор."""
+    # ========================== DELETE MESSAGE ==========================
+
+    # ===================== CHECK OWN MESSAGE =====================
+    await _get_own_message(db, room_id=room_id, message_id=message_id, user_id=user_id)
+
+    # ===================== DELETE MESSAGE =====================
+    await MessageRepository(db).delete(message_id=message_id)
+
+    # ===================== COMMIT =====================
+    await db.commit()
 
 
 async def get_room_messages(
@@ -39,7 +255,8 @@ async def get_room_messages(
     user_id: int,
     limit: int = HISTORY_LIMIT_DEFAULT,
 ) -> list[MessageRead]:
-    """Історія кімнати: останні `limit` повідомлень у хронологічному порядку."""
+    """Історія кімнати: останні `limit` повідомлень у хронологічному порядку
+    (для контексту AI)."""
     # ========================== GET ROOM MESSAGES ==========================
 
     # ===================== CHECK USER IS ROOM MEMBER =====================

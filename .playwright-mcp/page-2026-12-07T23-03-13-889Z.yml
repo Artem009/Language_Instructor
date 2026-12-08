@@ -1,0 +1,29 @@
+- generic [ref=f4e31]:
+  - complementary [ref=f4e32]:
+    - generic [ref=f4e33]: Language Instructor
+    - button "Новий чат" [ref=f4e39]
+    - navigation "Чати" [ref=f4e42]:
+      - paragraph [ref=f4e43]: Ваші чати
+      - list [ref=f4e44]:
+        - listitem [ref=f4e45]:
+          - link "Job interview 8 груд." [ref=f4e46] [cursor=pointer]:
+            - /url: /chats/4
+            - generic [ref=f4e50]:
+              - generic [ref=f4e51]: Job interview
+              - generic [ref=f4e52]: 8 груд.
+        - listitem [ref=f4e53]:
+          - link "Travel plans 8 груд." [ref=f4e54] [cursor=pointer]:
+            - /url: /chats/3
+            - generic [ref=f4e58]:
+              - generic [ref=f4e59]: Travel plans
+              - generic [ref=f4e60]: 8 груд.
+    - generic [ref=f4e61]:
+      - generic [ref=f4e62]: E
+      - generic [ref=f4e63]:
+        - paragraph [ref=f4e64]: E2E Tester 2
+        - paragraph [ref=f4e65]: e2e_20261208_b2@example.com
+      - button "Вийти" [ref=f4e66]
+  - main [ref=f4e70]:
+    - generic [ref=f4e72]:
+      - heading "Оберіть чат" [level=2] [ref=f4e76]
+      - paragraph [ref=f4e77]: Виберіть чат ліворуч або створіть новий на будь-яку тему.

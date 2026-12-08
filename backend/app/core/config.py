@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     ai_model: str = "claude-haiku-5-5"
     ai_max_tokens: int = 4096
+    # Звідки фронтенд може звертатися до API (CORS). У .env: CORS_ORIGINS=["http://localhost:5173"]
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     # ===================== VOICE (OpenAI STT / TTS) =====================
     # Ключ OpenAI: порожній дозволено, застосунок стартує; голосовий запит без ключа дасть помилку.

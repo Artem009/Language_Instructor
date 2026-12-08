@@ -1,0 +1,5 @@
+[     235ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0e73b853:15794
+[   12031ms] [ERROR] Access to fetch at 'http://localhost:8000/rooms/3/messages?limit=200&order=desc' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @ http://localhost:5173/chats/3:1
+[   12031ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:8000/rooms/3/messages?limit=200&order=desc:1
+[   12062ms] [ERROR] Access to fetch at 'http://localhost:8000/rooms/3/messages?limit=200&order=desc' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @ http://localhost:5173/chats/3:1
+[   12062ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:8000/rooms/3/messages?limit=200&order=desc:1

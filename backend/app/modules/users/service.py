@@ -25,7 +25,11 @@ class InvalidCredentials(Exception):
     pass
 
 
-async def register_user(db: AsyncSession, *, data: UserRegister) -> UserRead:
+async def register_user(
+    db: AsyncSession, *, redis: Redis, data: UserRegister
+) -> tuple[UserRead, str]:
+    """Створює користувача і одразу відкриває для нього сесію.
+    Повертає користувача без пароля і JWT, як після логіну."""
     # ========================== REGISTER ==========================
 
     # ===================== SAVE USER WITH HASHED PASSWORD =====================
@@ -42,8 +46,12 @@ async def register_user(db: AsyncSession, *, data: UserRegister) -> UserRead:
         await db.rollback()
         raise EmailAlreadyRegistered from exc
 
-    # ===================== RETURN USER WITHOUT PASSWORD =====================
-    return UserRead(id=user.id, name=user.name, email=user.email)
+    # ===================== START SESSION (AUTO LOGIN) =====================
+    user_read = UserRead(id=user.id, name=user.name, email=user.email)
+    token = await start_session(db, redis=redis, user=user_read)
+
+    # ===================== RETURN USER AND JWT =====================
+    return user_read, token
 
 
 async def login_user(db: AsyncSession, *, redis: Redis, data: UserLogin) -> str:
@@ -62,16 +70,25 @@ async def login_user(db: AsyncSession, *, redis: Redis, data: UserLogin) -> str:
     if credentials is None or not password_ok:
         raise InvalidCredentials
 
-    # ===================== CREATE SESSION =====================
-    session = await create_session(db, user_id=credentials.id)
-
     # ===================== GET USER WITHOUT PASSWORD =====================
     user = await UserRepository(db).get_by_id(user_id=credentials.id)
+
+    # ===================== START SESSION AND RETURN JWT =====================
+    return await start_session(db, redis=redis, user=user)
+
+
+async def start_session(db: AsyncSession, *, redis: Redis, user: UserRead) -> str:
+    """Спільне для логіну і реєстрації: створює сесію (Postgres + кеш у Redis),
+    повертає JWT з її id."""
+    # ========================== START SESSION ==========================
+
+    # ===================== CREATE SESSION =====================
+    session = await create_session(db, user_id=user.id)
 
     # ===================== CACHE SESSION IN REDIS =====================
     await SessionRedisRepository(redis).set(
         session_id=session.id,
-        data=SessionCacheData(user_id=credentials.id),
+        data=SessionCacheData(user_id=user.id),
         expires_at=session.expires_at,
     )
 
