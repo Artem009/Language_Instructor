@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Файли VAD копіюються з node_modules скриптом scripts/copy-vad-assets.mjs
+public/vad/

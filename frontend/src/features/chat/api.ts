@@ -44,10 +44,23 @@ export type VoiceExchange = MessageExchange & { audio_base64: string | null; aud
 
 export function sendVoice(roomId: number, audio: Blob, durationSeconds: number) {
   const form = new FormData()
-  const ext = audio.type.includes('mp4') ? 'mp4' : audio.type.includes('ogg') ? 'ogg' : 'webm'
+  const ext = audio.type.includes('wav')
+    ? 'wav'
+    : audio.type.includes('mp4')
+      ? 'mp4'
+      : audio.type.includes('ogg')
+        ? 'ogg'
+        : 'webm'
   form.append('audio', audio, `voice.${ext}`)
   form.append('duration_seconds', durationSeconds.toFixed(1))
   return apiPost<VoiceExchange>(`/rooms/${roomId}/voice`, form)
+}
+
+// Налаштування режиму вільних рук з кореневого .env (VOICE_SILENCE_MS тощо).
+export type VoiceConfig = { silence_ms: number; min_speech_ms: number; vad_threshold: number }
+
+export function getVoiceConfig() {
+  return apiGet<VoiceConfig>('/voice/config')
 }
 
 // Помилки голосу, коли нічого не збереглося (повідомлення від AI-збою обробляє aiFailure).
