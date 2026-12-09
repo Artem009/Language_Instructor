@@ -12,6 +12,10 @@ const base = {
   'aria-hidden': true,
 }
 
+// Звукова хвиля: режим розмови (вільні руки).
+export const WaveIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
+)
 export const UserIcon = (p: IconProps) => (
   <svg {...base} {...p}><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></svg>
 )

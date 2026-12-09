@@ -11,6 +11,7 @@ from app.modules.health.router import router as health_router
 from app.modules.messages.router import router as messages_router
 from app.modules.rooms.router import router as rooms_router
 from app.modules.users.router import router as users_router
+from app.modules.voice.router import config_router as voice_config_router
 from app.modules.voice.router import router as voice_router
 
 
@@ -37,3 +38,4 @@ app.include_router(users_router)
 app.include_router(rooms_router)
 app.include_router(messages_router)
 app.include_router(voice_router)
+app.include_router(voice_config_router)

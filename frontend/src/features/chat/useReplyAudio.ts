@@ -13,6 +13,8 @@ export function useReplyAudio() {
   const [urls, setUrls] = useState<Record<number, string>>({})
   const [playingId, setPlayingId] = useState<number | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  // Хто чекає, поки дограє поточна відповідь (цикл режиму розмови).
+  const doneRef = useRef<(() => void) | null>(null)
   const urlsRef = useRef(urls)
   useEffect(() => {
     urlsRef.current = urls
@@ -21,30 +23,48 @@ export function useReplyAudio() {
   function player() {
     if (!audioRef.current) {
       const audio = new Audio()
-      audio.onended = audio.onpause = () => setPlayingId(null)
+      audio.onended = audio.onpause = audio.onerror = () => {
+        setPlayingId(null)
+        finish()
+      }
       audioRef.current = audio
     }
     return audioRef.current
   }
 
-  function play(messageId: number, url = urlsRef.current[messageId]) {
-    if (!url) return
+  function finish() {
+    const done = doneRef.current
+    doneRef.current = null
+    done?.()
+  }
+
+  // Повертає проміс, що виконується, коли звук дограв, його зупинили або він не заграв.
+  function play(messageId: number, url = urlsRef.current[messageId]): Promise<void> {
+    if (!url) return Promise.resolve()
+    finish()
     const audio = player()
     audio.src = url
     setPlayingId(messageId)
+    const done = new Promise<void>((resolve) => {
+      doneRef.current = resolve
+    })
     // Браузер може заборонити автопрогравання: тоді лишається кнопка повтору.
-    audio.play().catch(() => setPlayingId(null))
+    audio.play().catch(() => {
+      setPlayingId(null)
+      finish()
+    })
+    return done
   }
 
   function stop() {
     audioRef.current?.pause()
   }
 
-  // Додає аудіо відповіді й одразу програє його (autoplay).
-  function add(messageId: number, base64: string, mime: string, { autoplay = true } = {}) {
+  // Додає аудіо відповіді й одразу програє його (autoplay). Проміс виконується, коли дограло.
+  function add(messageId: number, base64: string, mime: string, { autoplay = true } = {}): Promise<void> {
     const url = URL.createObjectURL(base64ToBlob(base64, mime))
     setUrls((u) => ({ ...u, [messageId]: url }))
-    if (autoplay) play(messageId, url)
+    return autoplay ? play(messageId, url) : Promise.resolve()
   }
 
   function toggle(messageId: number) {
@@ -56,6 +76,7 @@ export function useReplyAudio() {
   useEffect(
     () => () => {
       audioRef.current?.pause()
+      finish()
       Object.values(urlsRef.current).forEach((url) => URL.revokeObjectURL(url))
     },
     [],

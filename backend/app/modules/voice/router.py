@@ -7,7 +7,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.modules.messages.router import ai_reply_failed_error
 from app.modules.messages.service import AIReplyFailed, NotRoomMember
-from app.modules.sessions.dependencies import get_current_user
+from app.modules.sessions.dependencies import get_current_session, get_current_user
 from app.modules.stt.service import (
     AudioEmpty,
     AudioTooLarge,
@@ -19,9 +19,11 @@ from app.modules.stt.service import (
 from app.modules.users.schemas import UserRead
 from app.modules.voice import service
 from app.modules.voice.graph import TranscriptTooLong
-from app.modules.voice.schemas import VoiceExchangeResponse
+from app.modules.voice.schemas import VoiceConfig, VoiceExchangeResponse
 
 router = APIRouter(prefix="/rooms/{room_id}/voice", tags=["voice"])
+# Налаштування голосу, не прив'язані до кімнати (GET /voice/config).
+config_router = APIRouter(prefix="/voice", tags=["voice"])
 
 # TTS_FORMAT -> MIME-тип для браузера (data:<mime>;base64,... або Blob).
 AUDIO_MIME = {
@@ -97,3 +99,12 @@ async def voice_message(
         audio_base64=base64.b64encode(result.audio).decode() if has_audio else None,
         audio_mime=AUDIO_MIME.get(result.audio_format) if has_audio else None,
     )
+
+
+@config_router.get("/config", response_model=VoiceConfig, dependencies=[Depends(get_current_session)])
+async def voice_config():
+    """Налаштування режиму вільних рук (VAD у браузері) з кореневого .env.
+
+    Лише для залогінених (401 без валідного токена).
+    """
+    return service.get_voice_config()

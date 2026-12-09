@@ -37,6 +37,14 @@ class Settings(BaseSettings):
     # Ліміти вхідного аудіо (OpenAI приймає файли до 25 МБ)
     voice_max_audio_mb: float = Field(default=10, gt=0, le=25)
     voice_max_duration_seconds: int = Field(default=120, gt=0)
+
+    # ===================== HANDS-FREE (VAD у браузері) =====================
+    # Скільки мс тиші завершує репліку. Більше = можна думати довше, не боячись, що обріже.
+    voice_silence_ms: int = Field(default=1500, ge=200, le=10000)
+    # Звуки, коротші за це (мс), вважаються шумом і не надсилаються.
+    voice_min_speech_ms: int = Field(default=400, ge=0, le=5000)
+    # Поріг ймовірності мовлення 0-1: вище = менш чутливо (менше реагує на шум).
+    voice_vad_threshold: float = Field(default=0.5, gt=0, lt=1)
     # Обов'язковий: без JWT_SECRET у .env застосунок не запуститься.
     jwt_secret: str
 
