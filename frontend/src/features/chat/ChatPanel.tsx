@@ -7,6 +7,7 @@ import {
   errorText,
   getRoom,
   getVoiceConfig,
+  isNoSpeech,
   LIMITS,
   listMessages,
   retryReply,
@@ -47,7 +48,10 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   // Режим розмови (вільні руки): мікрофон слухає сам, VAD визначає кінець фрази.
   const [handsFree, setHandsFree] = useState(false)
   const [handsFreeError, setHandsFreeError] = useState<string | null>(null)
+  // Помилка в циклі: мікрофон на паузі, доки не натиснуть «Продовжити» або «Стоп».
   const [loopError, setLoopError] = useState<string | null>(null)
+  // Дрібниця, через яку не варто зупинятися (напр. VAD спрацював на шум, а мовлення не було).
+  const [loopNotice, setLoopNotice] = useState<string | null>(null)
   const [manualRecording, setManualRecording] = useState(false)
   const [voiceConfig, setVoiceConfig] = useState<VoiceConfig | null>(null)
   // Актуальне значення handsFree для асинхронного циклу (після await стан у замиканні застарілий).
@@ -61,28 +65,53 @@ export function ChatPanel({ roomId }: { roomId: number }) {
 
   // Цикл режиму розмови: фраза -> мікрофон на паузу -> POST /rooms/{id}/voice -> граємо
   // відповідь до кінця -> знову слухаємо. Перебити AI голосом не можна: мікрофон на паузі.
+  // Будь-яка помилка ставить цикл на паузу: мікрофон не слухає, на панелі великий текст помилки.
   async function handlePhrase(recording: Recording) {
     // ===== PAUSE MIC =====
     await vad.pause()
-    setLoopError(null)
+    setLoopNotice(null)
     try {
       // ===== SEND PHRASE, WAIT FOR REPLY =====
       // Якщо поки думали натиснули «Стоп», відповідь не озвучуємо.
-      const playback = await sendVoiceMessage(recording, { shouldPlay: () => handsFreeRef.current })
+      const { playback, aiError } = await sendVoiceMessage(recording, { shouldPlay: () => handsFreeRef.current })
+      // Фраза збереглася, але AI не відповів: пауза (у чаті є кнопка «Повторити»).
+      if (aiError) return pauseLoop(aiError)
       // ===== PLAY REPLY TO THE END =====
       await playback
     } catch (err) {
-      // Нічого не збереглося (тиша, мережа, STT): показуємо й слухаємо далі.
-      setLoopError(voiceErrorText(err))
+      // Не розпізнано мовлення (шум, кашель, вода з крана): не зупиняємось, слухаємо далі.
+      if (isNoSpeech(err)) {
+        setLoopNotice('Не розчув. Повторіть, будь ласка.')
+      } else {
+        // Нічого не збереглося (мережа, STT, формат, ключі): пауза.
+        return pauseLoop(voiceErrorText(err))
+      }
     }
     // ===== LISTEN AGAIN =====
-    if (handsFreeRef.current) await vad.resume()
+    await resumeLoop()
+  }
+
+  function pauseLoop(text: string) {
+    if (handsFreeRef.current) setLoopError(text)
+  }
+
+  // «Продовжити» після помилки, або наступне коло циклу.
+  async function resumeLoop() {
+    if (!handsFreeRef.current) return
+    setLoopError(null)
+    try {
+      await vad.resume()
+    } catch (err) {
+      pauseLoop(`Мікрофон не вмикається. ${errorText(err)}`)
+    }
   }
 
   // «Стоп» або перемикач: вимикаємо мікрофон і обриваємо озвучення відповіді.
   async function stopHandsFree() {
     setHandsFree(false)
     handsFreeRef.current = false
+    setLoopError(null)
+    setLoopNotice(null)
     replyAudio.stop()
     await vad.stop()
   }
@@ -91,6 +120,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     if (handsFree) return stopHandsFree()
     setHandsFreeError(null)
     setLoopError(null)
+    setLoopNotice(null)
     setHandsFree(true)
     // Мікрофон не повинен записати голос AI з динаміків.
     replyAudio.stop()
@@ -171,11 +201,12 @@ export function ChatPanel({ roomId }: { roomId: number }) {
 
   // Голосове повідомлення: те саме, що send, але текст повідомлення дає сервер (розпізнавання).
   // Помилку до збереження (тиша, формат, STT) кидає далі, щоб поле вводу її показало.
-  // Повертає проміс відтворення відповіді (виконується, коли дограло; одразу, якщо аудіо немає).
+  // Повертає проміс відтворення відповіді (виконується, коли дограло; одразу, якщо аудіо немає)
+  // і текст помилки AI, якщо повідомлення збереглося, а відповіді немає.
   async function sendVoiceMessage(
     { blob, durationSeconds }: Recording,
     { shouldPlay = () => true }: { shouldPlay?: () => boolean } = {},
-  ): Promise<Promise<void>> {
+  ): Promise<{ playback: Promise<void>; aiError: string | null }> {
     // Розпізнавання й відповідь AI йдуть одним запитом: показуємо «розпізнаю» і «друкує…» разом.
     setPending({ kind: 'voice' })
     setReply({ status: 'typing' })
@@ -187,16 +218,17 @@ export function ChatPanel({ roomId }: { roomId: number }) {
       )
       append(user_message, assistant_message)
       setReply({ status: 'idle' })
-      if (audio_base64 && audio_mime) {
-        return replyAudio.add(assistant_message.id, audio_base64, audio_mime, { autoplay: shouldPlay() })
-      }
-      return Promise.resolve()
+      const playback =
+        audio_base64 && audio_mime
+          ? replyAudio.add(assistant_message.id, audio_base64, audio_mime, { autoplay: shouldPlay() })
+          : Promise.resolve()
+      return { playback, aiError: null }
     } catch (err) {
       const failure = aiFailure(err)
       if (failure?.userMessage) {
         append(failure.userMessage)
         setReply({ status: 'failed', text: failure.text })
-        return Promise.resolve()
+        return { playback: Promise.resolve(), aiError: failure.text }
       }
       setReply({ status: 'idle' })
       throw err
@@ -300,7 +332,9 @@ export function ChatPanel({ roomId }: { roomId: number }) {
       {handsFree ? (
         <HandsFreePanel
           stage={
-            reply.status === 'typing'
+            loopError
+              ? 'error'
+              : reply.status === 'typing'
               ? 'thinking'
               : replyAudio.playingId !== null
                 ? 'replying'
@@ -311,6 +345,8 @@ export function ChatPanel({ roomId }: { roomId: number }) {
           silenceMs={voiceConfig?.silence_ms ?? null}
           screenMaySleep={wakeLock === 'unavailable'}
           error={loopError}
+          notice={loopNotice}
+          onResume={resumeLoop}
           onStop={stopHandsFree}
         />
       ) : (
@@ -382,7 +418,7 @@ function HandsFreeToggle({ on, disabled, onToggle }: { on: boolean; disabled: bo
   )
 }
 
-type HandsFreeStage = 'loading' | 'listening' | 'speaking' | 'thinking' | 'replying' | 'paused'
+type HandsFreeStage = 'loading' | 'listening' | 'speaking' | 'thinking' | 'replying' | 'paused' | 'error'
 
 // Великі підписи, щоб було видно з іншого кінця кухні.
 const STAGES: Record<HandsFreeStage, { title: string; hint: string; orb: string; text: string }> = {
@@ -392,6 +428,7 @@ const STAGES: Record<HandsFreeStage, { title: string; hint: string; orb: string;
   thinking: { title: 'Думаю…', hint: 'Мікрофон на паузі', orb: 'from-indigo-500 to-violet-500', text: 'text-indigo-700' },
   replying: { title: 'Говорить…', hint: 'Мікрофон на паузі', orb: 'from-violet-500 to-fuchsia-500', text: 'text-violet-700' },
   paused: { title: 'Пауза', hint: 'Мікрофон на паузі', orb: 'from-slate-400 to-slate-500', text: 'text-slate-600' },
+  error: { title: 'Пауза: помилка', hint: 'Мікрофон на паузі', orb: 'from-rose-500 to-red-600', text: 'text-rose-700' },
 }
 
 const formatSeconds = (ms: number) => `${(ms / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1 })} с`
@@ -402,12 +439,16 @@ function HandsFreePanel({
   silenceMs,
   screenMaySleep,
   error,
+  notice,
+  onResume,
   onStop,
 }: {
   stage: HandsFreeStage
   silenceMs: number | null
   screenMaySleep: boolean
   error: string | null
+  notice: string | null
+  onResume: () => void
   onStop: () => void
 }) {
   const s = STAGES[stage]
@@ -435,6 +476,8 @@ function HandsFreePanel({
                 <span key={delay} className="animate-wave-bar h-full w-1.5 rounded-full bg-white" style={{ animationDelay: `${delay}ms` }} />
               ))}
             </span>
+          ) : stage === 'error' ? (
+            <AlertIcon className="size-8" />
           ) : (
             <MicIcon className="size-8" />
           )}
@@ -442,27 +485,47 @@ function HandsFreePanel({
       </div>
       <div aria-live="polite" className="min-w-0 flex-1">
         <p className={`text-2xl font-semibold tracking-tight sm:text-4xl ${s.text}`}>{s.title}</p>
-        <p className="mt-0.5 text-sm text-slate-500 sm:text-base">{hint}</p>
-        {screenMaySleep && (
+        {stage !== 'error' && <p className="mt-0.5 text-sm text-slate-500 sm:text-base">{hint}</p>}
+        {screenMaySleep && stage !== 'error' && (
           <p className="mt-0.5 text-xs text-amber-600 sm:text-sm">
             Браузер не дозволив тримати екран увімкненим: він може згаснути.
           </p>
         )}
-        {error && (
-          <p role="alert" className="mt-1 flex items-center gap-1.5 text-sm font-medium text-rose-600 sm:text-base">
-            <AlertIcon className="size-4 shrink-0" />
+        {stage === 'error' && error ? (
+          // Велика помилка, щоб прочитати здалеку.
+          <p role="alert" className="mt-1 text-lg font-medium text-rose-700 sm:text-2xl">
             {error}
           </p>
+        ) : (
+          notice &&
+          stage === 'listening' && (
+            <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-amber-700 sm:text-base">
+              <AlertIcon className="size-4 shrink-0" />
+              {notice}
+            </p>
+          )
         )}
       </div>
-      <button
-        type="button"
-        onClick={onStop}
-        className="flex shrink-0 items-center gap-2 rounded-2xl bg-rose-500 px-5 py-4 text-lg font-semibold text-white shadow-lg shadow-rose-500/30 transition hover:bg-rose-600 focus-visible:ring-4 focus-visible:ring-rose-200 focus-visible:outline-none sm:px-7 sm:py-5 sm:text-xl"
-      >
-        <StopIcon className="size-6" />
-        Стоп
-      </button>
+      <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+        {stage === 'error' && (
+          <button
+            type="button"
+            onClick={onResume}
+            className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 py-4 text-lg font-semibold text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600 focus-visible:ring-4 focus-visible:ring-emerald-200 focus-visible:outline-none sm:px-7 sm:py-5 sm:text-xl"
+          >
+            <MicIcon className="size-6" />
+            Продовжити
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onStop}
+          className="flex items-center justify-center gap-2 rounded-2xl bg-rose-500 px-5 py-4 text-lg font-semibold text-white shadow-lg shadow-rose-500/30 transition hover:bg-rose-600 focus-visible:ring-4 focus-visible:ring-rose-200 focus-visible:outline-none sm:px-7 sm:py-5 sm:text-xl"
+        >
+          <StopIcon className="size-6" />
+          Стоп
+        </button>
+      </div>
     </section>
   )
 }

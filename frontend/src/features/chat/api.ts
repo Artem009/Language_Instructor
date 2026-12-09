@@ -63,6 +63,11 @@ export function getVoiceConfig() {
   return apiGet<VoiceConfig>('/voice/config')
 }
 
+// Сервер не почув мовлення (шум, тиша): у режимі розмови це не привід зупинятися.
+export function isNoSpeech(err: unknown) {
+  return err instanceof ApiError && err.status === 422 && (err.detail === 'No speech recognized' || err.detail === 'Audio is empty')
+}
+
 // Помилки голосу, коли нічого не збереглося (повідомлення від AI-збою обробляє aiFailure).
 export function voiceErrorText(err: unknown) {
   if (err instanceof ApiError) {
