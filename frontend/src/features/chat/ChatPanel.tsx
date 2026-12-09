@@ -19,7 +19,7 @@ import {
 } from './api'
 import { useReplyAudio } from './useReplyAudio'
 import { recordingSupported, useRecorder, type Recording } from './useRecorder'
-import { useVad, vadSupported, type VadStatus } from './useVad'
+import { useVad, vadSupported } from './useVad'
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
 
@@ -48,7 +48,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   const [handsFreeError, setHandsFreeError] = useState<string | null>(null)
   const [loopError, setLoopError] = useState<string | null>(null)
   const [manualRecording, setManualRecording] = useState(false)
-  const voiceConfigRef = useRef<VoiceConfig | null>(null)
+  const [voiceConfig, setVoiceConfig] = useState<VoiceConfig | null>(null)
   // Актуальне значення handsFree для асинхронного циклу (після await стан у замиканні застарілий).
   const handsFreeRef = useRef(false)
   useEffect(() => {
@@ -64,7 +64,8 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     setLoopError(null)
     try {
       // ===== SEND PHRASE, WAIT FOR REPLY =====
-      const playback = await sendVoiceMessage(recording)
+      // Якщо поки думали натиснули «Стоп», відповідь не озвучуємо.
+      const playback = await sendVoiceMessage(recording, { shouldPlay: () => handsFreeRef.current })
       // ===== PLAY REPLY TO THE END =====
       await playback
     } catch (err) {
@@ -75,21 +76,25 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     if (handsFreeRef.current) await vad.resume()
   }
 
+  // «Стоп» або перемикач: вимикаємо мікрофон і обриваємо озвучення відповіді.
+  async function stopHandsFree() {
+    setHandsFree(false)
+    handsFreeRef.current = false
+    replyAudio.stop()
+    await vad.stop()
+  }
+
   async function toggleHandsFree() {
-    if (handsFree) {
-      setHandsFree(false)
-      handsFreeRef.current = false
-      await vad.stop()
-      return
-    }
+    if (handsFree) return stopHandsFree()
     setHandsFreeError(null)
     setLoopError(null)
     setHandsFree(true)
     // Мікрофон не повинен записати голос AI з динаміків.
     replyAudio.stop()
     try {
-      voiceConfigRef.current ??= await getVoiceConfig()
-      await vad.start(voiceConfigRef.current)
+      const config = voiceConfig ?? (await getVoiceConfig())
+      setVoiceConfig(config)
+      await vad.start(config)
     } catch (err) {
       setHandsFree(false)
       await vad.stop()
@@ -164,7 +169,10 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   // Голосове повідомлення: те саме, що send, але текст повідомлення дає сервер (розпізнавання).
   // Помилку до збереження (тиша, формат, STT) кидає далі, щоб поле вводу її показало.
   // Повертає проміс відтворення відповіді (виконується, коли дограло; одразу, якщо аудіо немає).
-  async function sendVoiceMessage({ blob, durationSeconds }: Recording): Promise<Promise<void>> {
+  async function sendVoiceMessage(
+    { blob, durationSeconds }: Recording,
+    { shouldPlay = () => true }: { shouldPlay?: () => boolean } = {},
+  ): Promise<Promise<void>> {
     // Розпізнавання й відповідь AI йдуть одним запитом: показуємо «розпізнаю» і «друкує…» разом.
     setPending({ kind: 'voice' })
     setReply({ status: 'typing' })
@@ -176,7 +184,9 @@ export function ChatPanel({ roomId }: { roomId: number }) {
       )
       append(user_message, assistant_message)
       setReply({ status: 'idle' })
-      if (audio_base64 && audio_mime) return replyAudio.add(assistant_message.id, audio_base64, audio_mime)
+      if (audio_base64 && audio_mime) {
+        return replyAudio.add(assistant_message.id, audio_base64, audio_mime, { autoplay: shouldPlay() })
+      }
       return Promise.resolve()
     } catch (err) {
       const failure = aiFailure(err)
@@ -284,12 +294,29 @@ export function ChatPanel({ roomId }: { roomId: number }) {
           </ul>
         )}
       </div>
-      {(handsFree || handsFreeError) && <HandsFreeBar
-          status={handsFree && vad.status === 'idle' ? 'loading' : vad.status}
-          phase={reply.status === 'typing' ? 'thinking' : replyAudio.playingId !== null ? 'replying' : null}
-          error={handsFreeError}
-          loopError={loopError}
-        />}
+      {handsFree ? (
+        <HandsFreePanel
+          stage={
+            reply.status === 'typing'
+              ? 'thinking'
+              : replyAudio.playingId !== null
+                ? 'replying'
+                : vad.status === 'idle'
+                  ? 'loading'
+                  : vad.status
+          }
+          silenceMs={voiceConfig?.silence_ms ?? null}
+          error={loopError}
+          onStop={stopHandsFree}
+        />
+      ) : (
+        handsFreeError && (
+          <p role="alert" className="flex shrink-0 items-center justify-center gap-1.5 border-t border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
+            <AlertIcon className="size-4 shrink-0" />
+            {handsFreeError}
+          </p>
+        )
+      )}
       <Composer
         busy={reply.status === 'typing'}
         micDisabled={handsFree}
@@ -351,61 +378,81 @@ function HandsFreeToggle({ on, disabled, onToggle }: { on: boolean; disabled: bo
   )
 }
 
-const VAD_STATUS_TEXT: Record<VadStatus, string> = {
-  idle: 'Режим розмови вимкнено',
-  loading: 'Вмикаю мікрофон…',
-  listening: 'Слухаю. Говоріть англійською',
-  speaking: 'Чую вас…',
-  paused: 'Мікрофон на паузі',
+type HandsFreeStage = 'loading' | 'listening' | 'speaking' | 'thinking' | 'replying' | 'paused'
+
+// Великі підписи, щоб було видно з іншого кінця кухні.
+const STAGES: Record<HandsFreeStage, { title: string; hint: string; orb: string; text: string }> = {
+  loading: { title: 'Вмикаю мікрофон…', hint: 'Дозвольте доступ, якщо браузер питає', orb: 'from-slate-400 to-slate-500', text: 'text-slate-600' },
+  listening: { title: 'Слухаю', hint: 'Говоріть англійською', orb: 'from-emerald-400 to-teal-500', text: 'text-emerald-700' },
+  speaking: { title: 'Чую вас…', hint: 'Пауза завершить фразу', orb: 'from-rose-500 to-pink-500', text: 'text-rose-600' },
+  thinking: { title: 'Думаю…', hint: 'Мікрофон на паузі', orb: 'from-indigo-500 to-violet-500', text: 'text-indigo-700' },
+  replying: { title: 'Говорить…', hint: 'Мікрофон на паузі', orb: 'from-violet-500 to-fuchsia-500', text: 'text-violet-700' },
+  paused: { title: 'Пауза', hint: 'Мікрофон на паузі', orb: 'from-slate-400 to-slate-500', text: 'text-slate-600' },
 }
 
-const PHASE_TEXT = { thinking: 'Думаю над відповіддю…', replying: 'Відповідаю. Мікрофон на паузі' }
+const formatSeconds = (ms: number) => `${(ms / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1 })} с`
 
-// Стан режиму розмови над полем вводу (великий індикатор буде в пункті 6).
-// phase: що відбувається з відповіддю, поки мікрофон на паузі.
-function HandsFreeBar({
-  status,
-  phase,
+// Великий індикатор режиму розмови над полем вводу: стан, підказка й кнопка «Стоп».
+function HandsFreePanel({
+  stage,
+  silenceMs,
   error,
-  loopError,
+  onStop,
 }: {
-  status: VadStatus
-  phase: 'thinking' | 'replying' | null
+  stage: HandsFreeStage
+  silenceMs: number | null
   error: string | null
-  loopError: string | null
+  onStop: () => void
 }) {
-  if (error) {
-    return (
-      <p role="alert" className="flex shrink-0 items-center justify-center gap-1.5 border-t border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
-        <AlertIcon className="size-4 shrink-0" />
-        {error}
-      </p>
-    )
-  }
-  const active = status === 'listening' || status === 'speaking'
+  const s = STAGES[stage]
+  const hint = stage === 'speaking' && silenceMs !== null ? `Пауза ${formatSeconds(silenceMs)} завершить фразу` : s.hint
   return (
-    <p
-      aria-live="polite"
-      className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-indigo-100 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700"
+    <section
+      aria-label="Режим розмови"
+      className="flex shrink-0 items-center gap-4 border-t border-slate-200/80 bg-gradient-to-r from-indigo-50 via-white to-fuchsia-50 px-4 py-4 sm:gap-6 sm:px-8 sm:py-5"
     >
-      {status === 'loading' || phase === 'thinking' ? (
-        <SpinnerIcon className="size-4 animate-spin" />
-      ) : phase === 'replying' ? (
-        <SpeakerIcon className="size-4" />
-      ) : (
+      <div className="relative flex size-16 shrink-0 items-center justify-center sm:size-20">
+        {(stage === 'listening' || stage === 'speaking') && (
+          <span
+            aria-hidden
+            className={`absolute inset-0 animate-ping rounded-full bg-gradient-to-br opacity-30 ${s.orb} ${stage === 'listening' ? '[animation-duration:2s]' : ''}`}
+          />
+        )}
         <span
-          aria-hidden
-          className={`size-2.5 rounded-full ${status === 'speaking' ? 'animate-pulse bg-rose-500' : active ? 'bg-emerald-500' : 'bg-slate-400'}`}
-        />
-      )}
-      {phase ? PHASE_TEXT[phase] : VAD_STATUS_TEXT[status]}
-      {loopError && !phase && (
-        <span className="flex items-center gap-1 font-normal text-rose-600">
-          <AlertIcon className="size-4 shrink-0" />
-          {loopError}
+          className={`relative flex size-full items-center justify-center rounded-full bg-gradient-to-br text-white shadow-lg transition-colors ${s.orb}`}
+        >
+          {stage === 'loading' || stage === 'thinking' ? (
+            <SpinnerIcon className="size-8 animate-spin" />
+          ) : stage === 'replying' ? (
+            <span aria-hidden className="flex h-8 items-center gap-1">
+              {[0, 150, 300, 450, 600].map((delay) => (
+                <span key={delay} className="animate-wave-bar h-full w-1.5 rounded-full bg-white" style={{ animationDelay: `${delay}ms` }} />
+              ))}
+            </span>
+          ) : (
+            <MicIcon className="size-8" />
+          )}
         </span>
-      )}
-    </p>
+      </div>
+      <div aria-live="polite" className="min-w-0 flex-1">
+        <p className={`text-2xl font-semibold tracking-tight sm:text-4xl ${s.text}`}>{s.title}</p>
+        <p className="mt-0.5 text-sm text-slate-500 sm:text-base">{hint}</p>
+        {error && (
+          <p role="alert" className="mt-1 flex items-center gap-1.5 text-sm font-medium text-rose-600 sm:text-base">
+            <AlertIcon className="size-4 shrink-0" />
+            {error}
+          </p>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={onStop}
+        className="flex shrink-0 items-center gap-2 rounded-2xl bg-rose-500 px-5 py-4 text-lg font-semibold text-white shadow-lg shadow-rose-500/30 transition hover:bg-rose-600 focus-visible:ring-4 focus-visible:ring-rose-200 focus-visible:outline-none sm:px-7 sm:py-5 sm:text-xl"
+      >
+        <StopIcon className="size-6" />
+        Стоп
+      </button>
+    </section>
   )
 }
 
