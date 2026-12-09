@@ -340,7 +340,10 @@ export function ChatPanel({ roomId }: { roomId: number }) {
                 ? 'replying'
                 : vad.status === 'idle'
                   ? 'loading'
-                  : vad.status
+                  : // Між «Говорить» і «Слухаю» мікрофон ще мить на паузі: не блимаємо написом «Пауза».
+                    vad.status === 'paused'
+                    ? 'listening'
+                    : vad.status
           }
           silenceMs={voiceConfig?.silence_ms ?? null}
           screenMaySleep={wakeLock === 'unavailable'}

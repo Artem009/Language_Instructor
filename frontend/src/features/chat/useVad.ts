@@ -1,4 +1,4 @@
-import { MicVAD, utils } from '@ricky0123/vad-web'
+import type { MicVAD } from '@ricky0123/vad-web'
 import { useEffect, useRef, useState } from 'react'
 import type { VoiceConfig } from './api'
 import type { Recording } from './useRecorder'
@@ -14,9 +14,13 @@ const SAMPLE_RATE = 16000 // VAD віддає аудіо 16 кГц, моно
 export const vadSupported = () =>
   typeof AudioWorkletNode !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 
+// Бібліотека VAD разом з onnxruntime важить ~450 КБ: вантажимо її лише при вмиканні режиму розмови.
+const loadVadLib = () => import('@ricky0123/vad-web')
+type VadLib = Awaited<ReturnType<typeof loadVadLib>>
+
 // Перетворює фразу з VAD (Float32Array, 16 кГц) у WAV 16-біт, який приймає POST /rooms/{id}/voice.
-function toRecording(audio: Float32Array): Recording {
-  const wav = utils.encodeWAV(audio, 1, SAMPLE_RATE, 1, 16)
+function toRecording(lib: VadLib, audio: Float32Array): Recording {
+  const wav = lib.utils.encodeWAV(audio, 1, SAMPLE_RATE, 1, 16)
   return { blob: new Blob([wav], { type: 'audio/wav' }), durationSeconds: audio.length / SAMPLE_RATE }
 }
 
@@ -40,7 +44,8 @@ export function useVad({ onPhrase }: { onPhrase: (r: Recording) => void }) {
     setStatus('loading')
     try {
       // Кидає помилку, якщо доступ до мікрофона заборонено або модель не завантажилась.
-      const vad = await MicVAD.new({
+      const lib = await loadVadLib()
+      const vad = await lib.MicVAD.new({
         model: 'v5',
         baseAssetPath: ASSET_PATH,
         onnxWASMBasePath: ASSET_PATH,
@@ -55,7 +60,7 @@ export function useVad({ onPhrase }: { onPhrase: (r: Recording) => void }) {
         onVADMisfire: () => setStatus('listening'),
         onSpeechEnd: (audio) => {
           setStatus('listening')
-          onPhraseRef.current(toRecording(audio))
+          onPhraseRef.current(toRecording(lib, audio))
         },
       })
       vadRef.current = vad
