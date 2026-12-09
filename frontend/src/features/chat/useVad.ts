@@ -22,10 +22,10 @@ function toRecording(audio: Float32Array): Recording {
 
 // Розпізнавання мовлення в браузері (Silero VAD): сам визначає початок і кінець фрази
 // й віддає готовий запис через onPhrase. Тривалість тиші, мінімальна довжина мовлення
-// й чутливість беруться з config (GET /voice/config, тобто з кореневого .env).
-// start() вмикає мікрофон, pause()/resume() ставлять на паузу (напр. поки грає відповідь),
+// й чутливість передаються в start(config) (GET /voice/config, тобто з кореневого .env).
+// start(config) вмикає мікрофон, pause()/resume() ставлять на паузу (напр. поки грає відповідь),
 // stop() вимикає мікрофон зовсім.
-export function useVad({ config, onPhrase }: { config: VoiceConfig | null; onPhrase: (r: Recording) => void }) {
+export function useVad({ onPhrase }: { onPhrase: (r: Recording) => void }) {
   const [status, setStatus] = useState<VadStatus>('idle')
   const vadRef = useRef<MicVAD | null>(null)
   const startingRef = useRef(false)
@@ -34,8 +34,8 @@ export function useVad({ config, onPhrase }: { config: VoiceConfig | null; onPhr
     onPhraseRef.current = onPhrase
   })
 
-  async function start() {
-    if (!config || vadRef.current || startingRef.current) return
+  async function start(config: VoiceConfig) {
+    if (vadRef.current || startingRef.current) return
     startingRef.current = true
     setStatus('loading')
     try {
@@ -90,17 +90,6 @@ export function useVad({ config, onPhrase }: { config: VoiceConfig | null; onPhr
     setStatus('idle')
     if (vad) await vad.destroy()
   }
-
-  // Нові значення з .env застосовуються без перезапуску мікрофона.
-  useEffect(() => {
-    if (!config) return
-    vadRef.current?.setOptions({
-      positiveSpeechThreshold: config.vad_threshold,
-      negativeSpeechThreshold: Math.max(config.vad_threshold - 0.15, 0.01),
-      redemptionMs: config.silence_ms,
-      minSpeechMs: config.min_speech_ms,
-    })
-  }, [config])
 
   // Вийшли з чату: вимикаємо мікрофон, нічого не надсилаємо.
   useEffect(

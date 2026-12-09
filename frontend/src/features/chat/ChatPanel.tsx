@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { AlertIcon, ArrowLeftIcon, ChatIcon, MicIcon, SendIcon, SpeakerIcon, SpinnerIcon, StopIcon } from '../../components/icons'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { AlertIcon, ArrowLeftIcon, ChatIcon, MicIcon, SendIcon, SpeakerIcon, SpinnerIcon, StopIcon, WaveIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import { ApiError } from '../../lib/api'
 import {
   aiFailure,
   errorText,
   getRoom,
+  getVoiceConfig,
   LIMITS,
   listMessages,
   retryReply,
@@ -14,9 +15,11 @@ import {
   voiceErrorText,
   type Message,
   type Room,
+  type VoiceConfig,
 } from './api'
 import { useReplyAudio } from './useReplyAudio'
 import { recordingSupported, useRecorder, type Recording } from './useRecorder'
+import { useVad, vadSupported, type VadStatus } from './useVad'
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
 
@@ -40,6 +43,37 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   const [reply, setReply] = useState<Reply>({ status: 'idle' })
   const scrollRef = useRef<HTMLDivElement>(null)
   const replyAudio = useReplyAudio()
+  // Режим розмови (вільні руки): мікрофон слухає сам, VAD визначає кінець фрази.
+  const [handsFree, setHandsFree] = useState(false)
+  const [handsFreeError, setHandsFreeError] = useState<string | null>(null)
+  const [manualRecording, setManualRecording] = useState(false)
+  const voiceConfigRef = useRef<VoiceConfig | null>(null)
+  // Цикл «фраза -> відповідь -> знову слухаю» буде в пункті 5; поки фрази не надсилаються.
+  const vad = useVad({ onPhrase: () => {} })
+
+  async function toggleHandsFree() {
+    if (handsFree) {
+      setHandsFree(false)
+      await vad.stop()
+      return
+    }
+    setHandsFreeError(null)
+    setHandsFree(true)
+    // Мікрофон не повинен записати голос AI з динаміків.
+    replyAudio.stop()
+    try {
+      voiceConfigRef.current ??= await getVoiceConfig()
+      await vad.start(voiceConfigRef.current)
+    } catch (err) {
+      setHandsFree(false)
+      await vad.stop()
+      setHandsFreeError(
+        err instanceof DOMException && err.name === 'NotAllowedError'
+          ? 'Немає доступу до мікрофона. Дозвольте його в налаштуваннях браузера.'
+          : `Не вдалося увімкнути режим розмови. ${errorText(err)}`,
+      )
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -180,7 +214,19 @@ export function ChatPanel({ roomId }: { roomId: number }) {
 
   return (
     <>
-      <ChatHeader title={room.title} />
+      <ChatHeader
+        title={room.title}
+        action={
+          vadSupported() ? (
+            <HandsFreeToggle
+              on={handsFree}
+              // Поки вмикається (конфіг, модель, дозвіл на мікрофон), перемикач не чіпаємо.
+              disabled={manualRecording || (handsFree && (vad.status === 'idle' || vad.status === 'loading'))}
+              onToggle={toggleHandsFree}
+            />
+          ) : undefined
+        }
+      />
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-slate-50 px-4 py-6 sm:px-8">
         {messages.length === 0 && pending === null ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
@@ -210,8 +256,11 @@ export function ChatPanel({ roomId }: { roomId: number }) {
           </ul>
         )}
       </div>
+      {(handsFree || handsFreeError) && <HandsFreeBar status={handsFree && vad.status === 'idle' ? 'loading' : vad.status} error={handsFreeError} />}
       <Composer
         busy={reply.status === 'typing'}
+        micDisabled={handsFree}
+        onRecordingChange={setManualRecording}
         onSend={send}
         onVoice={sendVoiceMessage}
         onRecordStart={replyAudio.stop}
@@ -220,7 +269,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   )
 }
 
-function ChatHeader({ title }: { title: string }) {
+function ChatHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <header className="flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/80 bg-white/80 px-3 backdrop-blur sm:px-6">
       <Link
@@ -230,8 +279,77 @@ function ChatHeader({ title }: { title: string }) {
       >
         <ArrowLeftIcon className="size-5" />
       </Link>
-      <h1 className="truncate text-[17px] font-semibold tracking-tight text-slate-900">{title}</h1>
+      <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-tight text-slate-900">{title}</h1>
+      {action}
     </header>
+  )
+}
+
+// Перемикач «Режим розмови» в шапці чату.
+function HandsFreeToggle({ on, disabled, onToggle }: { on: boolean; disabled: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={onToggle}
+      disabled={disabled}
+      title={disabled && !on ? 'Спершу завершіть голосовий запис' : undefined}
+      className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition focus-visible:ring-4 focus-visible:ring-indigo-200 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
+        on
+          ? 'border-transparent bg-gradient-to-br from-indigo-600 to-fuchsia-600 text-white shadow-md shadow-indigo-500/25'
+          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+      }`}
+    >
+      <WaveIcon className="size-4" />
+      <span className="hidden sm:inline">Режим розмови</span>
+      <span className="sm:hidden">Розмова</span>
+      <span
+        aria-hidden
+        className={`relative h-5 w-9 rounded-full transition ${on ? 'bg-white/30' : 'bg-slate-200'}`}
+      >
+        <span
+          className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${on ? 'left-[18px]' : 'left-0.5'}`}
+        />
+      </span>
+    </button>
+  )
+}
+
+const VAD_STATUS_TEXT: Record<VadStatus, string> = {
+  idle: 'Режим розмови вимкнено',
+  loading: 'Вмикаю мікрофон…',
+  listening: 'Слухаю. Говоріть англійською',
+  speaking: 'Чую вас…',
+  paused: 'Мікрофон на паузі',
+}
+
+// Стан режиму розмови над полем вводу (великий індикатор буде в пункті 6).
+function HandsFreeBar({ status, error }: { status: VadStatus; error: string | null }) {
+  if (error) {
+    return (
+      <p role="alert" className="flex shrink-0 items-center justify-center gap-1.5 border-t border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
+        <AlertIcon className="size-4 shrink-0" />
+        {error}
+      </p>
+    )
+  }
+  const active = status === 'listening' || status === 'speaking'
+  return (
+    <p
+      aria-live="polite"
+      className="flex shrink-0 items-center justify-center gap-2 border-t border-indigo-100 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700"
+    >
+      {status === 'loading' ? (
+        <SpinnerIcon className="size-4 animate-spin" />
+      ) : (
+        <span
+          aria-hidden
+          className={`size-2.5 rounded-full ${status === 'speaking' ? 'animate-pulse bg-rose-500' : active ? 'bg-emerald-500' : 'bg-slate-400'}`}
+        />
+      )}
+      {VAD_STATUS_TEXT[status]}
+    </p>
   )
 }
 
@@ -339,11 +457,15 @@ const formatElapsed = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).pad
 // busy: AI готує відповідь, поле вводу заблоковане.
 function Composer({
   busy,
+  micDisabled,
+  onRecordingChange,
   onSend,
   onVoice,
   onRecordStart,
 }: {
   busy: boolean
+  micDisabled: boolean // увімкнено режим розмови: ручний мікрофон неактивний
+  onRecordingChange: (recording: boolean) => void
   onSend: (content: string) => Promise<boolean>
   onVoice: (recording: Recording) => Promise<void>
   onRecordStart: () => void
@@ -355,6 +477,8 @@ function Composer({
     maxSeconds: LIMITS.voiceMaxSeconds,
     onDone: (recording) => onVoice(recording).catch((err) => setError(voiceErrorText(err))),
   })
+
+  useEffect(() => onRecordingChange(recorder.recording), [recorder.recording, onRecordingChange])
 
   // Мікрофон-перемикач: перший клік вмикає запис, другий зупиняє й надсилає.
   async function toggleRecording() {
@@ -439,7 +563,8 @@ function Composer({
             <button
               type="button"
               onClick={toggleRecording}
-              disabled={busy}
+              disabled={busy || micDisabled}
+              title={micDisabled ? 'У режимі розмови мікрофон слухає сам' : undefined}
               aria-pressed={recorder.recording}
               aria-label={recorder.recording ? 'Зупинити запис і надіслати' : 'Записати голосове повідомлення'}
               className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition focus-visible:ring-4 focus-visible:outline-none disabled:cursor-not-allowed disabled:text-slate-300 ${
