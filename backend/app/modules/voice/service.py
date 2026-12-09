@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.modules.voice.graph import voice_graph
-from app.modules.voice.schemas import VoiceExchange
+from app.modules.voice.schemas import VoiceConfig, VoiceExchange
 
 
 class NoSpeechRecognized(Exception):
@@ -49,4 +49,13 @@ async def voice_message(
         assistant_message=state["assistant_message"],
         audio=state.get("reply_audio"),
         audio_format=settings.tts_format,
+    )
+
+
+def get_voice_config() -> VoiceConfig:
+    """Налаштування режиму вільних рук для фронтенду (з кореневого .env)."""
+    return VoiceConfig(
+        silence_ms=settings.voice_silence_ms,
+        min_speech_ms=settings.voice_min_speech_ms,
+        vad_threshold=settings.voice_vad_threshold,
     )

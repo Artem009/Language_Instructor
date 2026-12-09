@@ -25,3 +25,11 @@ class VoiceExchangeResponse(BaseModel):
     assistant_message: MessageRead
     audio_base64: str | None
     audio_mime: str | None
+
+
+class VoiceConfig(BaseModel):
+    """Відповідь GET /voice/config: налаштування режиму вільних рук (VAD у браузері) з .env."""
+
+    silence_ms: int  # тиша, що завершує репліку (VOICE_SILENCE_MS)
+    min_speech_ms: int  # коротші звуки = шум, не надсилаються (VOICE_MIN_SPEECH_MS)
+    vad_threshold: float  # поріг ймовірності мовлення 0-1 (VOICE_VAD_THRESHOLD)
