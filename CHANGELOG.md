@@ -7,6 +7,12 @@
 
 ### Додано
 
+- **Продакшн-деплой у Docker** (на субдомен, поруч з іншими застосунками сервера):
+  - `backend/Dockerfile`: Python 3.12, при старті `alembic upgrade head`, потім uvicorn з `--proxy-headers`.
+  - `frontend/Dockerfile` + `frontend/nginx.conf`: збірка Vite з `VITE_API_URL=/api`, роздача через nginx; `/api/` проксюється на бекенд (фронт і API на одному домені, без CORS), SPA-fallback, правильні типи для `.mjs`/`.wasm` VAD, `client_max_body_size 12m`, таймаут 180 с для AI/голосу.
+  - `docker-compose.prod.yml`: окремий проєкт `language-instructor`, Postgres і Redis без відкритих портів, назовні лише `127.0.0.1:${APP_PORT:-8090}`. Налаштування з кореневого `.env`, адреси БД/Redis підставляються автоматично.
+  - `deploy/nginx/english.excalibursoft.dev`: vhost для nginx сервера (проксі на `127.0.0.1:8090`), HTTPS додає certbot.
+
 - **Режим розмови (вільні руки)**: розмова з AI голосом без рук, напр. поки миєш посуд. Цикл на вже наявному `POST /rooms/{id}/voice`, без WebSocket і без перебивання AI голосом. Ручний мікрофон і текстове поле лишаються.
   - **Конфіг у кореневому `.env`** (і `.env.example`): `VOICE_SILENCE_MS` (тиша, що завершує фразу, 1500 мс), `VOICE_MIN_SPEECH_MS` (коротші звуки вважаються шумом, 400 мс), `VOICE_VAD_THRESHOLD` (чутливість, 0.5).
   - **`GET /voice/config`** (лише для залогінених, інакше `401`): віддає ці значення фронтенду як `{"silence_ms", "min_speech_ms", "vad_threshold"}`.
