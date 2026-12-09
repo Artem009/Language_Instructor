@@ -46,18 +46,44 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   // Режим розмови (вільні руки): мікрофон слухає сам, VAD визначає кінець фрази.
   const [handsFree, setHandsFree] = useState(false)
   const [handsFreeError, setHandsFreeError] = useState<string | null>(null)
+  const [loopError, setLoopError] = useState<string | null>(null)
   const [manualRecording, setManualRecording] = useState(false)
   const voiceConfigRef = useRef<VoiceConfig | null>(null)
-  // Цикл «фраза -> відповідь -> знову слухаю» буде в пункті 5; поки фрази не надсилаються.
-  const vad = useVad({ onPhrase: () => {} })
+  // Актуальне значення handsFree для асинхронного циклу (після await стан у замиканні застарілий).
+  const handsFreeRef = useRef(false)
+  useEffect(() => {
+    handsFreeRef.current = handsFree
+  }, [handsFree])
+  const vad = useVad({ onPhrase: handlePhrase })
+
+  // Цикл режиму розмови: фраза -> мікрофон на паузу -> POST /rooms/{id}/voice -> граємо
+  // відповідь до кінця -> знову слухаємо. Перебити AI голосом не можна: мікрофон на паузі.
+  async function handlePhrase(recording: Recording) {
+    // ===== PAUSE MIC =====
+    await vad.pause()
+    setLoopError(null)
+    try {
+      // ===== SEND PHRASE, WAIT FOR REPLY =====
+      const playback = await sendVoiceMessage(recording)
+      // ===== PLAY REPLY TO THE END =====
+      await playback
+    } catch (err) {
+      // Нічого не збереглося (тиша, мережа, STT): показуємо й слухаємо далі.
+      setLoopError(voiceErrorText(err))
+    }
+    // ===== LISTEN AGAIN =====
+    if (handsFreeRef.current) await vad.resume()
+  }
 
   async function toggleHandsFree() {
     if (handsFree) {
       setHandsFree(false)
+      handsFreeRef.current = false
       await vad.stop()
       return
     }
     setHandsFreeError(null)
+    setLoopError(null)
     setHandsFree(true)
     // Мікрофон не повинен записати голос AI з динаміків.
     replyAudio.stop()
@@ -137,7 +163,8 @@ export function ChatPanel({ roomId }: { roomId: number }) {
 
   // Голосове повідомлення: те саме, що send, але текст повідомлення дає сервер (розпізнавання).
   // Помилку до збереження (тиша, формат, STT) кидає далі, щоб поле вводу її показало.
-  async function sendVoiceMessage({ blob, durationSeconds }: Recording) {
+  // Повертає проміс відтворення відповіді (виконується, коли дограло; одразу, якщо аудіо немає).
+  async function sendVoiceMessage({ blob, durationSeconds }: Recording): Promise<Promise<void>> {
     // Розпізнавання й відповідь AI йдуть одним запитом: показуємо «розпізнаю» і «друкує…» разом.
     setPending({ kind: 'voice' })
     setReply({ status: 'typing' })
@@ -149,13 +176,14 @@ export function ChatPanel({ roomId }: { roomId: number }) {
       )
       append(user_message, assistant_message)
       setReply({ status: 'idle' })
-      if (audio_base64 && audio_mime) replyAudio.add(assistant_message.id, audio_base64, audio_mime)
+      if (audio_base64 && audio_mime) return replyAudio.add(assistant_message.id, audio_base64, audio_mime)
+      return Promise.resolve()
     } catch (err) {
       const failure = aiFailure(err)
       if (failure?.userMessage) {
         append(failure.userMessage)
         setReply({ status: 'failed', text: failure.text })
-        return
+        return Promise.resolve()
       }
       setReply({ status: 'idle' })
       throw err
@@ -256,13 +284,20 @@ export function ChatPanel({ roomId }: { roomId: number }) {
           </ul>
         )}
       </div>
-      {(handsFree || handsFreeError) && <HandsFreeBar status={handsFree && vad.status === 'idle' ? 'loading' : vad.status} error={handsFreeError} />}
+      {(handsFree || handsFreeError) && <HandsFreeBar
+          status={handsFree && vad.status === 'idle' ? 'loading' : vad.status}
+          phase={reply.status === 'typing' ? 'thinking' : replyAudio.playingId !== null ? 'replying' : null}
+          error={handsFreeError}
+          loopError={loopError}
+        />}
       <Composer
         busy={reply.status === 'typing'}
         micDisabled={handsFree}
         onRecordingChange={setManualRecording}
         onSend={send}
-        onVoice={sendVoiceMessage}
+        onVoice={async (recording) => {
+          await sendVoiceMessage(recording)
+        }}
         onRecordStart={replyAudio.stop}
       />
     </>
@@ -324,8 +359,21 @@ const VAD_STATUS_TEXT: Record<VadStatus, string> = {
   paused: 'Мікрофон на паузі',
 }
 
+const PHASE_TEXT = { thinking: 'Думаю над відповіддю…', replying: 'Відповідаю. Мікрофон на паузі' }
+
 // Стан режиму розмови над полем вводу (великий індикатор буде в пункті 6).
-function HandsFreeBar({ status, error }: { status: VadStatus; error: string | null }) {
+// phase: що відбувається з відповіддю, поки мікрофон на паузі.
+function HandsFreeBar({
+  status,
+  phase,
+  error,
+  loopError,
+}: {
+  status: VadStatus
+  phase: 'thinking' | 'replying' | null
+  error: string | null
+  loopError: string | null
+}) {
   if (error) {
     return (
       <p role="alert" className="flex shrink-0 items-center justify-center gap-1.5 border-t border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
@@ -338,17 +386,25 @@ function HandsFreeBar({ status, error }: { status: VadStatus; error: string | nu
   return (
     <p
       aria-live="polite"
-      className="flex shrink-0 items-center justify-center gap-2 border-t border-indigo-100 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700"
+      className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-indigo-100 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700"
     >
-      {status === 'loading' ? (
+      {status === 'loading' || phase === 'thinking' ? (
         <SpinnerIcon className="size-4 animate-spin" />
+      ) : phase === 'replying' ? (
+        <SpeakerIcon className="size-4" />
       ) : (
         <span
           aria-hidden
           className={`size-2.5 rounded-full ${status === 'speaking' ? 'animate-pulse bg-rose-500' : active ? 'bg-emerald-500' : 'bg-slate-400'}`}
         />
       )}
-      {VAD_STATUS_TEXT[status]}
+      {phase ? PHASE_TEXT[phase] : VAD_STATUS_TEXT[status]}
+      {loopError && !phase && (
+        <span className="flex items-center gap-1 font-normal text-rose-600">
+          <AlertIcon className="size-4 shrink-0" />
+          {loopError}
+        </span>
+      )}
     </p>
   )
 }
