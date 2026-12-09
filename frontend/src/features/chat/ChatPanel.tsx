@@ -20,6 +20,7 @@ import {
 import { useReplyAudio } from './useReplyAudio'
 import { recordingSupported, useRecorder, type Recording } from './useRecorder'
 import { useVad, vadSupported } from './useVad'
+import { useWakeLock } from './useWakeLock'
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
 
@@ -55,6 +56,8 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     handsFreeRef.current = handsFree
   }, [handsFree])
   const vad = useVad({ onPhrase: handlePhrase })
+  // Поки увімкнено режим розмови, екран не гасне (руки зайняті, торкнутися нема як).
+  const wakeLock = useWakeLock(handsFree)
 
   // Цикл режиму розмови: фраза -> мікрофон на паузу -> POST /rooms/{id}/voice -> граємо
   // відповідь до кінця -> знову слухаємо. Перебити AI голосом не можна: мікрофон на паузі.
@@ -306,6 +309,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
                   : vad.status
           }
           silenceMs={voiceConfig?.silence_ms ?? null}
+          screenMaySleep={wakeLock === 'unavailable'}
           error={loopError}
           onStop={stopHandsFree}
         />
@@ -396,11 +400,13 @@ const formatSeconds = (ms: number) => `${(ms / 1000).toLocaleString('uk-UA', { m
 function HandsFreePanel({
   stage,
   silenceMs,
+  screenMaySleep,
   error,
   onStop,
 }: {
   stage: HandsFreeStage
   silenceMs: number | null
+  screenMaySleep: boolean
   error: string | null
   onStop: () => void
 }) {
@@ -437,6 +443,11 @@ function HandsFreePanel({
       <div aria-live="polite" className="min-w-0 flex-1">
         <p className={`text-2xl font-semibold tracking-tight sm:text-4xl ${s.text}`}>{s.title}</p>
         <p className="mt-0.5 text-sm text-slate-500 sm:text-base">{hint}</p>
+        {screenMaySleep && (
+          <p className="mt-0.5 text-xs text-amber-600 sm:text-sm">
+            Браузер не дозволив тримати екран увімкненим: він може згаснути.
+          </p>
+        )}
         {error && (
           <p role="alert" className="mt-1 flex items-center gap-1.5 text-sm font-medium text-rose-600 sm:text-base">
             <AlertIcon className="size-4 shrink-0" />
