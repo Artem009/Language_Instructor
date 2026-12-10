@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { LogoIcon } from '../../components/icons'
 import { clearToken } from '../../lib/auth'
 import { navigate } from '../../lib/router'
+import { useVisualViewport } from '../../lib/useVisualViewport'
 import { getMe, logout, type User } from '../auth/api'
 import { errorText, listRooms, type Room } from './api'
 import { ChatPanel, EmptyChat } from './ChatPanel'
@@ -14,6 +15,7 @@ export function Dashboard({ roomId }: { roomId: number | null }) {
   const [rooms, setRooms] = useState<Room[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  useVisualViewport()
 
   useEffect(() => {
     let cancelled = false
@@ -69,7 +71,9 @@ export function Dashboard({ roomId }: { roomId: number | null }) {
   }
 
   return (
-    <div className="flex h-full overflow-hidden">
+    // Екран закріплено по видимій області (див. useVisualViewport): сторінка не прокручується,
+    // скролиться лише стрічка повідомлень, тож шапка з «Режимом розмови» завжди на місці.
+    <div className="fixed inset-x-0 top-[var(--app-top,0px)] flex h-[var(--app-height,100dvh)] overflow-hidden">
       <WelcomeToast />
       <Sidebar
         user={user}
