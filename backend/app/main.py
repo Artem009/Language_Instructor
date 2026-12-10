@@ -7,6 +7,7 @@ import app.models  # noqa: F401  (реєструє всі моделі)
 from app.core.config import settings
 from app.core.database import engine
 from app.core.redis import redis_client
+from app.modules.ai.prompts import get_system_prompt
 from app.modules.health.router import router as health_router
 from app.modules.messages.router import router as messages_router
 from app.modules.rooms.router import router as rooms_router
@@ -17,6 +18,8 @@ from app.modules.voice.router import router as voice_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Читаємо персону AI одразу: якщо AI_PERSONA вказує на неіснуючий файл, застосунок не стартує.
+    get_system_prompt()
     yield
     await engine.dispose()
     await redis_client.aclose()

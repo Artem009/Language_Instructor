@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.ai.prompts import SYSTEM_PROMPT
+from app.modules.ai.prompts import get_system_prompt
 from app.modules.ai.schemas import AIChatMessage
 from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed, generate_reply
 from app.modules.messages.models import Message, MessageRole
@@ -79,7 +79,7 @@ async def generate_assistant_reply(db: AsyncSession, *, room_id: int) -> Message
     # ===================== ASK AI =====================
     reply = await generate_reply(
         messages=[AIChatMessage(role=m.role, content=m.content) for m in history],
-        system=SYSTEM_PROMPT or None,
+        system=get_system_prompt(),
     )
 
     # ===================== SAVE ASSISTANT MESSAGE =====================
