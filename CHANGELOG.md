@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Виправлено
+
+- **Gemini TTS повертав 404 «model not found»**: `google-genai` 3.x за замовчуванням ходить на API `v1`, а TTS-моделі Gemini доступні лише на `v1beta`. Клієнт у `app/core/gemini.py` тепер бере версію з нового `GEMINI_API_VERSION` у `.env` (за замовчуванням `v1beta`).
+
 ### Змінено
 
 - **Озвучення відповідей AI через Google Gemini TTS** замість OpenAI. Розпізнавання мовлення лишається на OpenAI, відповіді на Claude; граф LangGraph, сервіси голосу й фронтенд не змінювалися.
