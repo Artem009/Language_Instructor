@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     # Розпізнавання мовлення (speech-to-text)
     stt_model: str = "gpt-4o-transcribe"
-    stt_language: str = "en"  # ISO-639-1, підказка моделі; порожній рядок = автовизначення
+    stt_language: str = ""  # ISO-639-1, підказка моделі; порожній рядок = автовизначення
     # Синтез мовлення (text-to-speech) через Google Gemini.
     # Ключ Google AI Studio: порожній дозволено; без нього відповідь прийде лише текстом.
     google_api_key: str = ""
