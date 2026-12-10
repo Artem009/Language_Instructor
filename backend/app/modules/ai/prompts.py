@@ -10,6 +10,10 @@ PERSONAS_DIR = Path(__file__).resolve().parent / "personas"
 _PERSONA_NAME = re.compile(r"^[a-z0-9_-]+$")
 
 
+# Плейсхолдер у тексті персони, замість якого підставляється ім'я користувача з профілю.
+USER_NAME_PLACEHOLDER = "{user_name}"
+
+
 class PersonaNotFound(Exception):
     """AI_PERSONA у .env вказує на персону, файлу якої немає (або назва некоректна)."""
 
@@ -37,3 +41,9 @@ def get_system_prompt() -> str | None:
         raise PersonaNotFound(f"Файл персони не знайдено: {path}")
     text = path.read_text(encoding="utf-8").strip()
     return text or None
+
+
+def build_system_prompt(*, user_name: str) -> str | None:
+    """Системний промпт для конкретного користувача: {user_name} у персоні -> ім'я з профілю."""
+    prompt = get_system_prompt()
+    return prompt.replace(USER_NAME_PLACEHOLDER, user_name) if prompt else None

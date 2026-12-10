@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.ai.prompts import get_system_prompt
+from app.modules.ai.prompts import build_system_prompt
 from app.modules.ai.schemas import AIChatMessage
 from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed, generate_reply
 from app.modules.messages.models import Message, MessageRole
@@ -13,6 +13,7 @@ from app.modules.messages.schemas import (
     SortOrder,
 )
 from app.modules.room_members.service import is_member
+from app.modules.users.service import get_user
 
 HISTORY_LIMIT_DEFAULT = 50
 HISTORY_LIMIT_MAX = 200
@@ -65,8 +66,12 @@ async def _get_own_message(
     return message
 
 
-async def generate_assistant_reply(db: AsyncSession, *, room_id: int) -> MessageRead:
+async def generate_assistant_reply(
+    db: AsyncSession, *, room_id: int, user_id: int
+) -> MessageRead:
     """Надсилає AI всю історію кімнати, зберігає й комітить його відповідь (role = assistant).
+
+    user_id: з ким AI розмовляє (його ім'я з профілю підставляється в персону).
 
     Помилки AI (AIKeyNotConfigured, AIRequestFailed) пробрасує далі: вирішує той, хто викликав.
     """
@@ -76,10 +81,14 @@ async def generate_assistant_reply(db: AsyncSession, *, room_id: int) -> Message
     # ===================== LOAD FULL ROOM HISTORY =====================
     history = await repo.get_all_by_room_id(room_id=room_id)
 
+    # ===================== BUILD SYSTEM PROMPT FOR USER =====================
+    user = await get_user(db, user_id=user_id)
+    system = build_system_prompt(user_name=user.name if user else "friend")
+
     # ===================== ASK AI =====================
     reply = await generate_reply(
         messages=[AIChatMessage(role=m.role, content=m.content) for m in history],
-        system=get_system_prompt(),
+        system=system,
     )
 
     # ===================== SAVE ASSISTANT MESSAGE =====================
@@ -138,7 +147,7 @@ async def create_message(
 
     # ===================== GET AI REPLY =====================
     try:
-        assistant_message = await generate_assistant_reply(db, room_id=room_id)
+        assistant_message = await generate_assistant_reply(db, room_id=room_id, user_id=user_id)
     except AIKeyNotConfigured as exc:
         raise AIReplyFailed(user_message=user_message, not_configured=True) from exc
     except AIRequestFailed as exc:
@@ -163,7 +172,7 @@ async def retry_reply(db: AsyncSession, *, room_id: int, user_id: int) -> Messag
 
     # ===================== GET AI REPLY =====================
     try:
-        return await generate_assistant_reply(db, room_id=room_id)
+        return await generate_assistant_reply(db, room_id=room_id, user_id=user_id)
     except AIKeyNotConfigured as exc:
         raise AIReplyFailed(not_configured=True) from exc
     except AIRequestFailed as exc:
