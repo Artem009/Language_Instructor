@@ -47,7 +47,7 @@ export function Sidebar({ user, rooms, activeRoomId, onRoomCreated, onLogout, cl
         )}
       </div>
 
-      <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-3" aria-label="Чати">
+      <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3" aria-label="Чати">
         <p className="px-2 pt-2 pb-1.5 text-xs font-medium tracking-wide text-slate-400 uppercase">Ваші чати</p>
         {rooms.length === 0 ? (
           <p className="px-2 py-3 text-sm text-slate-400">Поки що порожньо. Створіть перший чат.</p>

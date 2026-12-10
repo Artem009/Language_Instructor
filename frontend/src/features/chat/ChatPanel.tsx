@@ -300,7 +300,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
           ) : undefined
         }
       />
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-slate-50 px-4 py-6 sm:px-8">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-4 py-6 sm:px-8">
         {messages.length === 0 && pending === null ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
             <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-100 to-fuchsia-100 text-indigo-600">
