@@ -1,14 +1,19 @@
-from openai import APIError
+from google.genai import errors as genai_errors
+from google.genai import _interactions_errors as interactions_errors
 
 from app.core.config import settings
 from app.modules.tts.repository import TtsRepository
 
-# Ліміт OpenAI TTS на довжину вхідного тексту (символів).
-TTS_MAX_INPUT_CHARS = 4096
+# Обмеження на довжину тексту для озвучення (символів).
+# Gemini TTS приймає до 8192 токенів; 8000 символів (~2000 токенів) з великим запасом.
+TTS_MAX_INPUT_CHARS = 8000
+
+# Помилки Gemini: Interactions API кидає власні (з приватного модуля SDK), решта SDK — errors.APIError.
+GEMINI_ERRORS = (genai_errors.APIError, interactions_errors.APIError)
 
 
 class TtsKeyNotConfigured(Exception):
-    """У .env немає OPENAI_API_KEY."""
+    """У .env немає GOOGLE_API_KEY."""
 
 
 class TtsTextEmpty(Exception):
@@ -20,7 +25,7 @@ class TtsTextTooLong(Exception):
 
 
 class TtsRequestFailed(Exception):
-    """Запит до OpenAI TTS не вдався (мережа, ліміти, невалідний ключ тощо)."""
+    """Запит до Gemini TTS не вдався (мережа, ліміти, невалідний ключ, немає аудіо тощо)."""
 
 
 async def synthesize_speech(*, text: str) -> bytes:
@@ -28,7 +33,7 @@ async def synthesize_speech(*, text: str) -> bytes:
     # ========================== SYNTHESIZE SPEECH ==========================
 
     # ===================== CHECK API KEY =====================
-    if not settings.openai_api_key:
+    if not settings.google_api_key:
         raise TtsKeyNotConfigured
 
     # ===================== VALIDATE TEXT =====================
@@ -38,8 +43,13 @@ async def synthesize_speech(*, text: str) -> bytes:
     if len(text) > TTS_MAX_INPUT_CHARS:
         raise TtsTextTooLong
 
-    # ===================== SEND TO OPENAI TTS =====================
+    # ===================== SEND TO GEMINI TTS =====================
     try:
-        return await TtsRepository().synthesize(text=text)
-    except APIError as exc:
+        audio = await TtsRepository().synthesize(text=text)
+    except GEMINI_ERRORS as exc:
         raise TtsRequestFailed(str(exc)) from exc
+
+    # ===================== CHECK AUDIO RETURNED =====================
+    if not audio:
+        raise TtsRequestFailed("Gemini returned no audio")
+    return audio

@@ -1,31 +1,49 @@
-from openai import AsyncOpenAI
+import base64
+
+from google import genai
 
 from app.core.config import settings
-from app.core.openai import get_openai_client
+from app.core.gemini import get_gemini_client
+
+# TTS_FORMAT -> MIME-тип, який просимо в Gemini. Gemini сам кодує аудіо, ffmpeg не потрібен.
+GEMINI_AUDIO_MIME = {
+    "mp3": "audio/mp3",
+    "opus": "audio/ogg_opus",
+    "wav": "audio/wav",
+}
 
 
 class TtsRepository:
-    """Єдине місце, яке звертається до OpenAI Text-to-Speech.
+    """Єдине місце, яке звертається до Google Gemini TTS (Interactions API).
 
-    Параметри з .env: TTS_MODEL, TTS_VOICE, TTS_INSTRUCTIONS (тон), TTS_SPEED, TTS_FORMAT.
-    Валідацію (ключ, порожній текст) і обробку помилок API (openai.APIError) робить сервіс.
+    Параметри з .env: TTS_MODEL, TTS_VOICE, TTS_INSTRUCTIONS (стиль голосу), TTS_FORMAT.
+    Валідацію (ключ, порожній текст) і обробку помилок API робить сервіс.
     """
 
-    def __init__(self, client: AsyncOpenAI | None = None) -> None:
-        self.client = client or get_openai_client()
+    def __init__(self, client: genai.Client | None = None) -> None:
+        self.client = client or get_gemini_client()
 
-    async def synthesize(self, *, text: str) -> bytes:
-        """Озвучує текст і повертає аудіо у форматі TTS_FORMAT (за замовчуванням mp3)."""
-        params = {}
+    async def synthesize(self, *, text: str) -> bytes | None:
+        """Озвучує текст і повертає аудіо у форматі TTS_FORMAT; None, якщо Gemini не віддав аудіо."""
+        content: dict = {"type": "text", "text": text}
         if settings.tts_instructions:
-            params["instructions"] = settings.tts_instructions
+            # Стиль (тон, темп, емоція) іде окремо від тексту: text Gemini читає дослівно.
+            content["annotations"] = [
+                {"type": "speech_metadata", "style": settings.tts_instructions}
+            ]
 
-        response = await self.client.audio.speech.create(
+        interaction = await self.client.aio.interactions.create(
             model=settings.tts_model,
-            voice=settings.tts_voice,
-            input=text,
-            response_format=settings.tts_format,
-            speed=settings.tts_speed,
-            **params,
+            input=[{"type": "user_input", "content": [content]}],
+            response_format={
+                "type": "audio",
+                "mime_type": GEMINI_AUDIO_MIME[settings.tts_format],
+            },
+            generation_config={"speech_config": [{"voice": settings.tts_voice}]},
         )
-        return response.content
+
+        audio = interaction.output_audio
+        if audio is None or not audio.data:
+            return None
+        data = audio.data
+        return base64.b64decode(data) if isinstance(data, str) else data

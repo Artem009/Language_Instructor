@@ -12,3 +12,4 @@ langchain-anthropic==1.9.0
 openai==3.66.0
 langgraph==1.2.25
 python-multipart==0.0.34
+google-genai==3.9.0

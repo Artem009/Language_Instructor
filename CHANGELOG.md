@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+### Змінено
+
+- **Озвучення відповідей AI через Google Gemini TTS** замість OpenAI. Розпізнавання мовлення лишається на OpenAI, відповіді на Claude; граф LangGraph, сервіси голосу й фронтенд не змінювалися.
+  - `TtsRepository` (`app/modules/tts/repository.py`) викликає Gemini Interactions API (`google-genai`, клієнт у `app/core/gemini.py`, створюється при першому запиті). Gemini сам віддає готовий mp3 (або opus / wav), тому ffmpeg і системні пакети не потрібні.
+  - Стиль голосу (`TTS_INSTRUCTIONS`) передається окремо від тексту (`speech_metadata.style`), текст Gemini читає дослівно.
+  - Сервіс `synthesize_speech` перевіряє `GOOGLE_API_KEY`, ліміт тексту піднято до 8000 символів, помилки Gemini і відповідь без аудіо дають `TtsRequestFailed` (як і раніше, відповідь тоді приходить лише текстом).
+  - `.env`: новий `GOOGLE_API_KEY`; `TTS_MODEL=gemini-3.8-flash-tts`, `TTS_VOICE=Leda` (молодий жіночий голос), `TTS_INSTRUCTIONS` (стиль англійською), `TTS_FORMAT` тепер `mp3` / `opus` / `wav`. `TTS_SPEED` прибрано: у Gemini немає параметра швидкості, темп задається в `TTS_INSTRUCTIONS`.
+  - Нова залежність `google-genai==3.9.0` у `backend/requirements.txt`.
+
 ### Додано
 
 - **Режим розмови (вільні руки)**: розмова з AI голосом без рук, напр. поки миєш посуд. Цикл на вже наявному `POST /rooms/{id}/voice`, без WebSocket і без перебивання AI голосом. Ручний мікрофон і текстове поле лишаються.
