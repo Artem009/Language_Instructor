@@ -98,7 +98,9 @@ async def save_user_message_node(state: VoiceState, config: RunnableConfig) -> V
 async def generate_reply_node(state: VoiceState, config: RunnableConfig) -> VoiceState:
     """Відповідь Claude (LangChain) на всю історію кімнати; зберігається в базі."""
     try:
-        message = await generate_assistant_reply(_db(config), room_id=state["room_id"])
+        message = await generate_assistant_reply(
+            _db(config), room_id=state["room_id"], user_id=state["user_id"]
+        )
     except AIKeyNotConfigured as exc:
         raise AIReplyFailed(user_message=state["user_message"], not_configured=True) from exc
     except AIRequestFailed as exc:

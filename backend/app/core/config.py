@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     ai_model: str = "claude-haiku-5-5"
     ai_max_tokens: int = 4096
+    # Персона співрозмовника: назва файлу з app/modules/ai/personas/ без .md. Порожньо = без системного промпту.
+    ai_persona: str = "friend"
     # Звідки фронтенд може звертатися до API (CORS). У .env: CORS_ORIGINS=["http://localhost:5173"]
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
@@ -27,7 +29,7 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     # Розпізнавання мовлення (speech-to-text)
     stt_model: str = "gpt-4o-transcribe"
-    stt_language: str = "en"  # ISO-639-1, підказка моделі; порожній рядок = автовизначення
+    stt_language: str = ""  # ISO-639-1, підказка моделі; порожній рядок = автовизначення
     # Синтез мовлення (text-to-speech) через Google Gemini.
     # Ключ Google AI Studio: порожній дозволено; без нього відповідь прийде лише текстом.
     google_api_key: str = ""

@@ -97,3 +97,8 @@ async def start_session(db: AsyncSession, *, redis: Redis, user: UserRead) -> st
 
     # ===================== RETURN JWT WITH SESSION ID =====================
     return create_access_token(str(session.id))
+
+
+async def get_user(db: AsyncSession, *, user_id: int) -> UserRead | None:
+    """Користувач без пароля або None, якщо такого немає."""
+    return await UserRepository(db).get_by_id(user_id=user_id)
