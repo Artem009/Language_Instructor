@@ -24,7 +24,7 @@ def normalize_mime(mime: str) -> str:
 
 
 class SttRepository:
-    """Єдине місце, яке звертається до OpenAI Speech-to-Text (модель STT_MODEL, мова STT_LANGUAGE).
+    """Єдине місце, яке звертається до OpenAI Speech-to-Text (модель STT_MODEL, мова STT_LANGUAGE, підказка STT_PROMPT).
 
     Валідацію (ключ, розмір, формат) і обробку помилок API (openai.APIError) робить сервіс.
     """
@@ -40,6 +40,8 @@ class SttRepository:
         params = {}
         if settings.stt_language:
             params["language"] = settings.stt_language
+        if settings.stt_prompt:
+            params["prompt"] = settings.stt_prompt
 
         text = await self.client.audio.transcriptions.create(
             model=settings.stt_model,
