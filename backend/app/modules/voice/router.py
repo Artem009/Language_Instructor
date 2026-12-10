@@ -29,10 +29,7 @@ config_router = APIRouter(prefix="/voice", tags=["voice"])
 AUDIO_MIME = {
     "mp3": "audio/mpeg",
     "opus": "audio/ogg",
-    "aac": "audio/aac",
-    "flac": "audio/flac",
     "wav": "audio/wav",
-    "pcm": "audio/L16",
 }
 
 
