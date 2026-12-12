@@ -1,0 +1,109 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.modules.sessions.dependencies import get_current_user
+from app.modules.users.schemas import UserRead
+from app.modules.vocabulary import service
+from app.modules.vocabulary.schemas import (
+    VocabularyCreate,
+    VocabularyRead,
+    VocabularyUpdate,
+)
+from app.modules.vocabulary.service import (
+    VOCABULARY_LIMIT_DEFAULT,
+    VOCABULARY_LIMIT_MAX,
+)
+
+# Особистий словник поточного користувача: чужих слів не видно (404).
+router = APIRouter(prefix="/vocabulary", tags=["vocabulary"])
+
+
+def _word_not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, "Word not found")
+
+
+@router.post("", response_model=VocabularyRead, status_code=status.HTTP_201_CREATED)
+async def add_word(
+    data: VocabularyCreate,
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Додає слово в базовій формі з AI-перекладом.
+
+    409: слово вже є (у detail.word саме слово). 503: AI не налаштований,
+    502: AI не відповів; в обох випадках слово не збережене.
+    """
+    try:
+        return await service.add_word(db, user_id=user.id, data=data)
+    except service.WordAlreadyExists as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            {
+                "message": "Word already in vocabulary",
+                "word": exc.word.model_dump(mode="json"),
+            },
+        )
+    except service.TranslationFailed as exc:
+        if exc.not_configured:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE, "AI is not configured"
+            )
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Translation failed")
+
+
+@router.get("/lookup", response_model=VocabularyRead | None)
+async def lookup_word(
+    word: str = Query(min_length=1, max_length=100),
+    word_lang: str = Query("en", min_length=2, max_length=8),
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Для попапу: слово зі словника або null, якщо його там немає."""
+    return await service.find_word(db, user_id=user.id, word=word, word_lang=word_lang)
+
+
+@router.get("", response_model=list[VocabularyRead])
+async def list_words(
+    word_lang: str | None = Query(None, min_length=2, max_length=8),
+    is_active: bool | None = None,
+    limit: int = Query(VOCABULARY_LIMIT_DEFAULT, ge=1, le=VOCABULARY_LIMIT_MAX),
+    offset: int = Query(0, ge=0),
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Слова словника, нові спершу. Фільтри необов'язкові."""
+    return await service.list_words(
+        db,
+        user_id=user.id,
+        word_lang=word_lang,
+        is_active=is_active,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.patch("/{word_id}", response_model=VocabularyRead)
+async def update_word(
+    word_id: int,
+    data: VocabularyUpdate,
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Галочка «активне» і/або виправлений переклад."""
+    try:
+        return await service.update_word(db, user_id=user.id, word_id=word_id, data=data)
+    except service.WordNotFound:
+        raise _word_not_found()
+
+
+@router.delete("/{word_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_word(
+    word_id: int,
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    try:
+        await service.delete_word(db, user_id=user.id, word_id=word_id)
+    except service.WordNotFound:
+        raise _word_not_found()

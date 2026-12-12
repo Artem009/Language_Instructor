@@ -14,8 +14,8 @@ class WordTranslation(BaseModel):
     """Результат перекладу слова для словника (заповнює модель)."""
 
     lemma: str = Field(
-        description="Base (dictionary) form of the word in its language, lowercase "
-        "unless it is a proper noun or a German noun, e.g. running -> run, mice -> mouse."
+        description="Base (dictionary) form of the word in its language, in lowercase, "
+        "e.g. running -> run, mice -> mouse."
     )
     translation: str = Field(
         description="Short translation of the word into the target language, "
