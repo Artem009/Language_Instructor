@@ -54,8 +54,8 @@ async def update_room(
     # ===================== GET ROOM (MEMBERS ONLY) =====================
     room = await _get_member_room(db, room_id=room_id, user_id=user_id)
 
-    # ===================== UPDATE TITLE =====================
-    room = await RoomRepository(db).update_title(room=room, title=data.title)
+    # ===================== UPDATE FIELDS (TITLE, VOCAB MODE) =====================
+    room = await RoomRepository(db).update(room=room, data=data)
 
     # ===================== COMMIT AND RETURN ROOM =====================
     await db.commit()
