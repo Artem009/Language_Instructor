@@ -47,3 +47,26 @@ def build_system_prompt(*, user_name: str) -> str | None:
     """Системний промпт для конкретного користувача: {user_name} у персоні -> ім'я з профілю."""
     prompt = get_system_prompt()
     return prompt.replace(USER_NAME_PLACEHOLDER, user_name) if prompt else None
+
+
+# Інструкція для перекладу слова, яке додаєш у словник.
+TRANSLATE_WORD_PROMPT = (
+    "You help a language learner build a personal dictionary. "
+    "You get a word in language '{word_lang}' (ISO 639-1 code) and, if available, "
+    "the sentence where it appeared. Return its base dictionary form (lemma) in "
+    "'{word_lang}' and a short translation into '{translation_lang}' in the meaning "
+    "used in that sentence."
+)
+
+
+def build_translation_prompt(
+    *, word: str, word_lang: str, translation_lang: str, context: str | None
+) -> tuple[str, str]:
+    """Системна інструкція і повідомлення з даними для перекладу слова."""
+    system = TRANSLATE_WORD_PROMPT.format(
+        word_lang=word_lang, translation_lang=translation_lang
+    )
+    user = f"Word: {word}"
+    if context:
+        user += f"\nSentence: {context}"
+    return system, user

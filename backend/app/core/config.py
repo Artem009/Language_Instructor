@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     ai_max_tokens: int = 4096
     # Персона співрозмовника: назва файлу з app/modules/ai/personas/ без .md. Порожньо = без системного промпту.
     ai_persona: str = "friend"
+    # Модель для перекладу слів у словник (коротка структурована відповідь).
+    translation_model: str = "claude-haiku-5-5"
     # Звідки фронтенд може звертатися до API (CORS). У .env: CORS_ORIGINS=["http://localhost:5173"]
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
