@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     # Найбільший інтервал між повтореннями, у днях (дефолт fsrs: 36500 = 100 років).
     fsrs_maximum_interval: int = Field(default=36500, ge=1)
 
+    # ===================== ЕЛЬЗА ТРЕНУЄ СЛОВА =====================
+    # Скільки слів зі словника Ельза отримує в промпт одночасно
+    # (auto: найслабші; manual: з галочкою, якщо їх більше, беруться перші).
+    vocab_training_words: int = Field(default=10, ge=1, le=50)
+
     @field_validator("fsrs_learning_steps", "fsrs_relearning_steps")
     @classmethod
     def check_fsrs_steps(cls, v: list[float]) -> list[float]:
