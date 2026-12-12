@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.ai.prompts import build_system_prompt
+from app.modules.ai.prompts import build_system_prompt, build_vocab_training_prompt
 from app.modules.ai.schemas import AIChatMessage
 from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed, generate_reply
 from app.modules.messages.models import Message, MessageRole
@@ -13,7 +13,9 @@ from app.modules.messages.schemas import (
     SortOrder,
 )
 from app.modules.room_members.service import is_member
+from app.modules.rooms.service import get_room
 from app.modules.users.service import get_user
+from app.modules.vocabulary.service import get_training_words
 
 HISTORY_LIMIT_DEFAULT = 50
 HISTORY_LIMIT_MAX = 200
@@ -83,7 +85,17 @@ async def generate_assistant_reply(
 
     # ===================== BUILD SYSTEM PROMPT FOR USER =====================
     user = await get_user(db, user_id=user_id)
-    system = build_system_prompt(user_name=user.name if user else "friend")
+    user_name = user.name if user else "friend"
+    system = build_system_prompt(user_name=user_name)
+
+    # ===================== ADD WORDS TO PRACTISE (ROOM VOCAB MODE) =====================
+    room = await get_room(db, room_id=room_id, user_id=user_id)
+    words = await get_training_words(db, user_id=user_id, mode=room.vocab_mode)
+    training = build_vocab_training_prompt(
+        user_name=user_name, words=[(w.word, w.translation) for w in words]
+    )
+    if training:
+        system = f"{system}\n\n{training}" if system else training
 
     # ===================== ASK AI =====================
     reply = await generate_reply(

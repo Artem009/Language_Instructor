@@ -143,8 +143,10 @@ class VocabularyRepository:
         )
         return list(result)
 
-    async def get_active(self, *, user_id: int, word_lang: str) -> list[Vocabulary]:
-        """Активні слова, які Ельза вплітає в розмову."""
+    async def get_active(
+        self, *, user_id: int, word_lang: str, limit: int
+    ) -> list[Vocabulary]:
+        """Активні слова, які Ельза вплітає в розмову (для режиму manual)."""
         result = await self.db.scalars(
             select(Vocabulary)
             .where(
@@ -153,6 +155,7 @@ class VocabularyRepository:
                 Vocabulary.is_active.is_(True),
             )
             .order_by(Vocabulary.created_at.asc(), Vocabulary.id.asc())
+            .limit(limit)
         )
         return list(result)
 

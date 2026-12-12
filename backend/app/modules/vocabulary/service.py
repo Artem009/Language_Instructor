@@ -3,7 +3,9 @@ from datetime import datetime, timezone
 from fsrs import Card, Rating, State
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed, translate_word
+from app.modules.rooms.models import VocabMode
 from app.modules.vocabulary.models import ReviewRating, Vocabulary, VocabularyState
 from app.modules.vocabulary.repository import VocabularyRepository
 from app.modules.vocabulary.scheduler import get_scheduler
@@ -140,6 +142,29 @@ async def get_cards(
     words = await VocabularyRepository(db).get_due(
         user_id=user_id, word_lang=word_lang, limit=limit
     )
+    return [VocabularyRead.model_validate(w) for w in words]
+
+
+async def get_training_words(
+    db: AsyncSession, *, user_id: int, mode: VocabMode, word_lang: str = "en"
+) -> list[VocabularyRead]:
+    """Слова, які Ельза тренує в кімнаті: auto = найслабші, manual = активні, off = жодних.
+
+    Скільки слів: VOCAB_TRAINING_WORDS у .env.
+    """
+    # ========================== GET TRAINING WORDS ==========================
+    repo = VocabularyRepository(db)
+    limit = settings.vocab_training_words
+
+    # ===================== PICK WORDS BY ROOM MODE =====================
+    if mode == VocabMode.AUTO:
+        words = await repo.get_weakest(user_id=user_id, word_lang=word_lang, limit=limit)
+    elif mode == VocabMode.MANUAL:
+        words = await repo.get_active(user_id=user_id, word_lang=word_lang, limit=limit)
+    else:
+        words = []
+
+    # ===================== RETURN WORDS =====================
     return [VocabularyRead.model_validate(w) for w in words]
 
 
