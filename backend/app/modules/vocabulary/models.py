@@ -33,19 +33,27 @@ class Vocabulary(Base):
 
     __tablename__ = "vocabulary"
     __table_args__ = (
-        # Одне слово один раз у словнику користувача. Цей індекс також
-        # покриває пошук усіх слів користувача (user_id стоїть першим).
-        UniqueConstraint("user_id", "word", name="uq_vocabulary_user_id_word"),
-        # Картки до повторення: WHERE user_id = :id AND due <= now()
-        Index("ix_vocabulary_user_id_due", "user_id", "due"),
+        # Одне слово однієї мови один раз у словнику користувача ("gift" en і
+        # "gift" de різні слова). Індекс також покриває пошук усіх слів
+        # користувача (user_id стоїть першим).
+        UniqueConstraint(
+            "user_id", "word", "word_lang", name="uq_vocabulary_user_id_word_word_lang"
+        ),
+        # Картки до повторення окремо для кожної мови:
+        # WHERE user_id = :id AND word_lang = :lang AND due <= now()
+        Index("ix_vocabulary_user_id_word_lang_due", "user_id", "word_lang", "due"),
         CheckConstraint("state IN (1, 2, 3)", name="ck_vocabulary_state"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    # Слово англійською (базова форма, у нижньому регістрі)
+    # Слово мовою word_lang (базова форма, у нижньому регістрі)
     word: Mapped[str] = mapped_column(String(100))
-    # Переклад українською; заповнює AI при додаванні (крок 3)
+    # Мова слова, яке вчимо (ISO 639-1: en, de, fr, es...)
+    word_lang: Mapped[str] = mapped_column(String(8), server_default="en")
+    # Мова перекладу, рідна мова користувача (ISO 639-1: uk, fr...)
+    translation_lang: Mapped[str] = mapped_column(String(8), server_default="uk")
+    # Переклад мовою translation_lang; заповнює AI при додаванні (крок 3)
     translation: Mapped[str | None] = mapped_column(Text)
     # Речення з чату, в якому трапилось слово
     context: Mapped[str | None] = mapped_column(Text)
