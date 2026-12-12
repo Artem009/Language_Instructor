@@ -1,8 +1,10 @@
+from datetime import datetime
+
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.vocabulary.models import Vocabulary
+from app.modules.vocabulary.models import ReviewRating, Vocabulary, VocabularyReview
 from app.modules.vocabulary.schemas import (
     VocabularyCard,
     VocabularyCreate,
@@ -91,6 +93,16 @@ class VocabularyRepository:
             word.lapses += 1
         await self.db.flush()
         return word
+
+    async def add_review(
+        self, *, word_id: int, rating: ReviewRating, reviewed_at: datetime
+    ) -> None:
+        """Пише відповідь у журнал vocabulary_reviews і робить flush (без commit).
+        reviewed_at = той самий час, яким FSRS порахував відповідь."""
+        self.db.add(
+            VocabularyReview(word_id=word_id, rating=int(rating), reviewed_at=reviewed_at)
+        )
+        await self.db.flush()
 
     async def get_due(
         self, *, user_id: int, word_lang: str, limit: int
