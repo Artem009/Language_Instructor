@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # .env лежить у корені репозиторію (поруч з docker-compose.yml)
@@ -23,6 +23,24 @@ class Settings(BaseSettings):
     ai_persona: str = "friend"
     # Модель для перекладу слів у словник (коротка структурована відповідь).
     translation_model: str = "claude-haiku-5-5"
+
+    # ===================== FSRS: повторення слів у картках =====================
+    # Бажана ймовірність згадати слово в день повторення (0.9 = 90%). Вище = частіші повторення.
+    fsrs_desired_retention: float = Field(default=0.9, gt=0, lt=1)
+    # Короткі кроки для нового слова, у хвилинах (дефолт fsrs: 1 хв, потім 10 хв).
+    # Порожній список = одразу в Review. У .env: FSRS_LEARNING_STEPS=[1,10]
+    fsrs_learning_steps: list[float] = Field(default=[1, 10])
+    # Кроки для забутого слова, у хвилинах (дефолт fsrs: 10 хв). У .env: FSRS_RELEARNING_STEPS=[10]
+    fsrs_relearning_steps: list[float] = Field(default=[10])
+    # Найбільший інтервал між повтореннями, у днях (дефолт fsrs: 36500 = 100 років).
+    fsrs_maximum_interval: int = Field(default=36500, ge=1)
+
+    @field_validator("fsrs_learning_steps", "fsrs_relearning_steps")
+    @classmethod
+    def check_fsrs_steps(cls, v: list[float]) -> list[float]:
+        if any(step <= 0 for step in v):
+            raise ValueError("FSRS steps must be positive minutes")
+        return v
     # Звідки фронтенд може звертатися до API (CORS). У .env: CORS_ORIGINS=["http://localhost:5173"]
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
