@@ -120,6 +120,29 @@ class VocabularyRepository:
         )
         return list(result)
 
+    async def get_weakest(
+        self, *, user_id: int, word_lang: str, limit: int
+    ) -> list[Vocabulary]:
+        """Найслабші слова (для Ельзи в режимі auto).
+
+        Порядок: спершу ще жодного разу не повторені (stability NULL), далі
+        за стабільністю FSRS від меншої до більшої (S = за скільки днів пам'ять
+        падає до 90%), при рівності частіше забуті (lapses), потім ті, кому
+        раніше повторювати (due).
+        """
+        result = await self.db.scalars(
+            select(Vocabulary)
+            .where(Vocabulary.user_id == user_id, Vocabulary.word_lang == word_lang)
+            .order_by(
+                Vocabulary.stability.asc().nulls_first(),
+                Vocabulary.lapses.desc(),
+                Vocabulary.due.asc(),
+                Vocabulary.id.asc(),
+            )
+            .limit(limit)
+        )
+        return list(result)
+
     async def get_active(self, *, user_id: int, word_lang: str) -> list[Vocabulary]:
         """Активні слова, які Ельза вплітає в розмову."""
         result = await self.db.scalars(
