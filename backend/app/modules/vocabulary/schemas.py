@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.modules.vocabulary.models import VocabularyState
+from app.modules.vocabulary.models import ReviewRating, VocabularyState
 
 
 def _not_empty(v: str, field: str) -> str:
@@ -77,3 +77,9 @@ class VocabularyCard(BaseModel):
     difficulty: float | None
     due: datetime
     last_review: datetime | None
+
+
+class VocabularyReview(BaseModel):
+    """Відповідь у картці: 1 «Не знаю», 2 «Важко», 3 «Знаю», 4 «Легко»."""
+
+    rating: ReviewRating

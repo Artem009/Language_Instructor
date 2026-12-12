@@ -8,9 +8,12 @@ from app.modules.vocabulary import service
 from app.modules.vocabulary.schemas import (
     VocabularyCreate,
     VocabularyRead,
+    VocabularyReview,
     VocabularyUpdate,
 )
 from app.modules.vocabulary.service import (
+    CARDS_LIMIT_DEFAULT,
+    CARDS_LIMIT_MAX,
     VOCABULARY_LIMIT_DEFAULT,
     VOCABULARY_LIMIT_MAX,
 )
@@ -63,6 +66,19 @@ async def lookup_word(
     return await service.find_word(db, user_id=user.id, word=word, word_lang=word_lang)
 
 
+@router.get("/cards", response_model=list[VocabularyRead])
+async def get_cards(
+    word_lang: str = Query("en", min_length=2, max_length=8),
+    limit: int = Query(CARDS_LIMIT_DEFAULT, ge=1, le=CARDS_LIMIT_MAX),
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Картки: слова цієї мови, яким настав час повторення (due <= зараз)."""
+    return await service.get_cards(
+        db, user_id=user.id, word_lang=word_lang.strip().lower(), limit=limit
+    )
+
+
 @router.get("", response_model=list[VocabularyRead])
 async def list_words(
     word_lang: str | None = Query(None, min_length=2, max_length=8),
@@ -81,6 +97,22 @@ async def list_words(
         limit=limit,
         offset=offset,
     )
+
+
+@router.post("/{word_id}/review", response_model=VocabularyRead)
+async def review_word(
+    word_id: int,
+    data: VocabularyReview,
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Відповідь у картці (rating 1–4). Повертає слово з новою датою повторення."""
+    try:
+        return await service.review_word(
+            db, user_id=user.id, word_id=word_id, rating=data.rating
+        )
+    except service.WordNotFound:
+        raise _word_not_found()
 
 
 @router.patch("/{word_id}", response_model=VocabularyRead)

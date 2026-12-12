@@ -17,6 +17,9 @@ from app.modules.vocabulary.schemas import (
 VOCABULARY_LIMIT_DEFAULT = 50
 VOCABULARY_LIMIT_MAX = 200
 
+CARDS_LIMIT_DEFAULT = 20
+CARDS_LIMIT_MAX = 100
+
 
 class WordNotFound(Exception):
     """Слова немає в словнику користувача (назовні це 404)."""
@@ -126,6 +129,16 @@ async def list_words(
         is_active=is_active,
         limit=limit,
         offset=offset,
+    )
+    return [VocabularyRead.model_validate(w) for w in words]
+
+
+async def get_cards(
+    db: AsyncSession, *, user_id: int, word_lang: str, limit: int
+) -> list[VocabularyRead]:
+    """Слова, яким настав час повторення, спершу найстаріші."""
+    words = await VocabularyRepository(db).get_due(
+        user_id=user_id, word_lang=word_lang, limit=limit
     )
     return [VocabularyRead.model_validate(w) for w in words]
 
