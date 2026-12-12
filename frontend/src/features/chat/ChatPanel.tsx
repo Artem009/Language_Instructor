@@ -13,9 +13,11 @@ import {
   retryReply,
   sendMessage,
   sendVoice,
+  updateRoomVocabMode,
   voiceErrorText,
   type Message,
   type Room,
+  type VocabMode,
   type VoiceConfig,
 } from './api'
 import { useReplyAudio } from './useReplyAudio'
@@ -25,6 +27,7 @@ import { useWakeLock } from './useWakeLock'
 import { ReadableText, type PickedWord } from '../vocabulary/ReadableText'
 import { WordPopup } from '../vocabulary/WordPopup'
 import { useReadingMode } from '../vocabulary/useReadingMode'
+import { VocabModeMenu } from '../vocabulary/VocabModeMenu'
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
 
@@ -244,6 +247,21 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     }
   }
 
+  // Режим тренування слів: показуємо новий одразу, при помилці повертаємо старий.
+  async function changeVocabMode(vocabMode: VocabMode) {
+    if (state.status !== 'ready') return
+    const previous = state.room.vocab_mode
+    const setMode = (mode: VocabMode) =>
+      setState((s) => (s.status === 'ready' ? { ...s, room: { ...s.room, vocab_mode: mode } } : s))
+    setMode(vocabMode)
+    try {
+      await updateRoomVocabMode(roomId, vocabMode)
+    } catch (err) {
+      setMode(previous)
+      throw new Error(errorText(err))
+    }
+  }
+
   async function retry() {
     setReply({ status: 'typing' })
     try {
@@ -298,6 +316,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
         title={room.title}
         action={
           <>
+            <VocabModeMenu mode={room.vocab_mode} onChange={changeVocabMode} />
             <ReadingToggle
               on={reading}
               onToggle={() => {
@@ -405,7 +424,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
 
 function ChatHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <header className="flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/80 bg-white/80 px-3 backdrop-blur sm:px-6">
+    <header className="relative z-20 flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/80 bg-white/80 px-3 backdrop-blur sm:px-6">
       <Link
         href="/"
         aria-label="До списку чатів"

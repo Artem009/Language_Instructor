@@ -1,6 +1,8 @@
-import { ApiError, apiGet, apiPost, NetworkError } from '../../lib/api'
+import { ApiError, apiGet, apiPatch, apiPost, NetworkError } from '../../lib/api'
 
-export type Room = { id: number; title: string; created_at: string }
+// Як Ельза тренує слова зі словника в цьому чаті: не тренує / найслабші / позначені галочкою.
+export type VocabMode = 'off' | 'auto' | 'manual'
+export type Room = { id: number; title: string; vocab_mode: VocabMode; created_at: string }
 export type Message = {
   id: number
   room_id: number
@@ -23,6 +25,10 @@ export function createRoom(title: string) {
 
 export function getRoom(roomId: number) {
   return apiGet<Room>(`/rooms/${roomId}`)
+}
+
+export function updateRoomVocabMode(roomId: number, vocabMode: VocabMode) {
+  return apiPatch<Room>(`/rooms/${roomId}`, { vocab_mode: vocabMode })
 }
 
 // Останні повідомлення кімнати в хронологічному порядку (старі зверху).
