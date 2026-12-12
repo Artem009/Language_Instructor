@@ -18,7 +18,7 @@ class VocabularyRepository:
         self.db = db
 
     async def add(
-        self, *, user_id: int, data: VocabularyCreate, translation: str | None
+        self, *, user_id: int, data: VocabularyCreate, translation: str
     ) -> Vocabulary | None:
         """Додає слово (без commit). Повертає None, якщо таке слово цієї мови
         вже є в словнику користувача (повтор не дає помилки)."""
@@ -71,8 +71,10 @@ class VocabularyRepository:
         return list(result)
 
     async def update(self, *, word: Vocabulary, data: VocabularyUpdate) -> Vocabulary:
-        """Змінює лише передані поля (is_active, translation) і робить flush."""
-        for field, value in data.model_dump(exclude_unset=True).items():
+        """Змінює лише передані поля (is_active, translation) і робить flush.
+        null ігноруємо: обидві колонки NOT NULL."""
+        changes = data.model_dump(exclude_unset=True, exclude_none=True)
+        for field, value in changes.items():
             setattr(word, field, value)
         await self.db.flush()
         return word

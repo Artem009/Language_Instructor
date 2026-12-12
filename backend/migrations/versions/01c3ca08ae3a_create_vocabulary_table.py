@@ -27,7 +27,7 @@ def upgrade() -> None:
     sa.Column('word', sa.String(length=100), nullable=False),
     sa.Column('word_lang', sa.String(length=8), server_default='en', nullable=False),
     sa.Column('translation_lang', sa.String(length=8), server_default='uk', nullable=False),
-    sa.Column('translation', sa.Text(), nullable=True),
+    sa.Column('translation', sa.Text(), nullable=False),
     sa.Column('context', sa.Text(), nullable=True),
     sa.Column('is_active', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('state', sa.SmallInteger(), server_default='1', nullable=False),

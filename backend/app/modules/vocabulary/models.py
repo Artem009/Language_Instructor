@@ -53,8 +53,9 @@ class Vocabulary(Base):
     word_lang: Mapped[str] = mapped_column(String(8), server_default="en")
     # Мова перекладу, рідна мова користувача (ISO 639-1: uk, fr...)
     translation_lang: Mapped[str] = mapped_column(String(8), server_default="uk")
-    # Переклад мовою translation_lang; заповнює AI при додаванні (крок 3)
-    translation: Mapped[str | None] = mapped_column(Text)
+    # Переклад мовою translation_lang; генерує AI перед додаванням.
+    # Без перекладу слово не зберігаємо (інакше порожній зворот картки).
+    translation: Mapped[str] = mapped_column(Text)
     # Речення з чату, в якому трапилось слово
     context: Mapped[str | None] = mapped_column(Text)
     # Активні слова Ельза вплітає в розмову

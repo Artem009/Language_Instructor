@@ -55,7 +55,7 @@ class VocabularyRead(BaseModel):
     id: int
     word: str
     word_lang: str
-    translation: str | None
+    translation: str
     translation_lang: str
     context: str | None
     is_active: bool
