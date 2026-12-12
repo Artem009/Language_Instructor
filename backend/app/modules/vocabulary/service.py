@@ -1,9 +1,14 @@
+from datetime import datetime, timezone
+
+from fsrs import Card, Rating, State
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed, translate_word
-from app.modules.vocabulary.models import Vocabulary
+from app.modules.vocabulary.models import ReviewRating, Vocabulary, VocabularyState
 from app.modules.vocabulary.repository import VocabularyRepository
+from app.modules.vocabulary.scheduler import get_scheduler
 from app.modules.vocabulary.schemas import (
+    VocabularyCard,
     VocabularyCreate,
     VocabularyRead,
     VocabularyUpdate,
@@ -150,3 +155,55 @@ async def delete_word(db: AsyncSession, *, user_id: int, word_id: int) -> None:
 
     # ===================== COMMIT =====================
     await db.commit()
+
+
+async def review_word(
+    db: AsyncSession, *, user_id: int, word_id: int, rating: ReviewRating
+) -> VocabularyRead:
+    """Відповідь у картці: FSRS рахує новий стан слова і дату наступного повторення."""
+    # ========================== REVIEW WORD ==========================
+
+    # ===================== FIND WORD =====================
+    word = await _get_own_word(db, user_id=user_id, word_id=word_id)
+
+    # ===================== BUILD FSRS CARD =====================
+    # У нового слова step = NULL, а fsrs чекає 0 (перший крок навчання).
+    step = word.step
+    if step is None and word.state != VocabularyState.REVIEW:
+        step = 0
+    card = Card(
+        card_id=word.id,
+        state=State(word.state),
+        step=step,
+        stability=word.stability,
+        difficulty=word.difficulty,
+        due=word.due,
+        last_review=word.last_review,
+    )
+
+    # ===================== REVIEW =====================
+    card, _ = get_scheduler().review_card(
+        card, Rating(rating), datetime.now(timezone.utc)
+    )
+
+    # ===================== SAVE STATE =====================
+    # Забув вивчене слово: Review -> Relearning.
+    is_lapse = (
+        word.state == VocabularyState.REVIEW and card.state == State.Relearning
+    )
+    word = await VocabularyRepository(db).update_review_state(
+        word=word,
+        card=VocabularyCard(
+            state=VocabularyState(card.state.value),
+            step=card.step,
+            stability=card.stability,
+            difficulty=card.difficulty,
+            due=card.due,
+            last_review=card.last_review,
+        ),
+        is_lapse=is_lapse,
+    )
+
+    # ===================== COMMIT AND RETURN WORD =====================
+    await db.commit()
+    return VocabularyRead.model_validate(word)

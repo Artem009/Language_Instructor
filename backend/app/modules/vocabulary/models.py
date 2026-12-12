@@ -28,6 +28,15 @@ class VocabularyState(IntEnum):
     RELEARNING = 3  # забув, вчу знову
 
 
+class ReviewRating(IntEnum):
+    """Оцінка відповіді в картках (як Rating у бібліотеці fsrs)."""
+
+    AGAIN = 1  # «Не знаю»
+    HARD = 2  # «Важко»
+    GOOD = 3  # «Знаю»
+    EASY = 4  # «Легко»
+
+
 class Vocabulary(Base):
     """Слово в особистому словнику користувача + стан його повторення (FSRS)."""
 
