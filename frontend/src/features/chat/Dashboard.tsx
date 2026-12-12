@@ -1,17 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { LogoIcon } from '../../components/icons'
 import { clearToken } from '../../lib/auth'
 import { navigate } from '../../lib/router'
 import { useVisualViewport } from '../../lib/useVisualViewport'
 import { getMe, logout, type User } from '../auth/api'
 import { errorText, listRooms, type Room } from './api'
+import { CARDS_COUNT_MAX, getCards } from '../vocabulary/api'
+import { CardsPage } from '../vocabulary/CardsPage'
 import { VocabularyPage } from '../vocabulary/VocabularyPage'
 import { ChatPanel, EmptyChat } from './ChatPanel'
 import { Sidebar } from './Sidebar'
 import { WelcomeToast } from './WelcomeToast'
 
-// Що показуємо праворуч: нічого (вибір чату), чат або словник.
-export type DashboardView = { kind: 'home' } | { kind: 'chat'; roomId: number } | { kind: 'vocabulary' }
+// Що показуємо праворуч: нічого (вибір чату), чат, словник або картки.
+export type DashboardView = { kind: 'home' } | { kind: 'chat'; roomId: number } | { kind: 'vocabulary' } | { kind: 'cards' }
 
 // Дашборд: ліворуч список чатів, праворуч вибраний чат або словник.
 export function Dashboard({ view }: { view: DashboardView }) {
@@ -22,7 +24,20 @@ export function Dashboard({ view }: { view: DashboardView }) {
   const [rooms, setRooms] = useState<Room[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  // Скільки карток чекає на повторення (лічильник у бічній панелі). null = ще не знаємо.
+  const [dueCount, setDueCount] = useState<number | null>(null)
   useVisualViewport()
+
+  const refreshDue = useCallback(() => {
+    getCards(CARDS_COUNT_MAX)
+      .then((cards) => setDueCount(cards.length))
+      .catch(() => {})
+  }, [])
+
+  // Оновлюємо при переході між сторінками (могли додати слово або повторити картки).
+  useEffect(() => {
+    refreshDue()
+  }, [view.kind, refreshDue])
 
   useEffect(() => {
     let cancelled = false
@@ -87,6 +102,8 @@ export function Dashboard({ view }: { view: DashboardView }) {
         rooms={rooms}
         activeRoomId={roomId}
         vocabularyActive={view.kind === 'vocabulary'}
+        cardsActive={view.kind === 'cards'}
+        dueCount={dueCount}
         onRoomCreated={onRoomCreated}
         onLogout={onLogout}
         className={showMain ? 'hidden md:flex' : 'flex'}
@@ -96,6 +113,8 @@ export function Dashboard({ view }: { view: DashboardView }) {
           <ChatPanel key={view.roomId} roomId={view.roomId} />
         ) : view.kind === 'vocabulary' ? (
           <VocabularyPage />
+        ) : view.kind === 'cards' ? (
+          <CardsPage onReviewed={refreshDue} />
         ) : (
           <EmptyChat hasRooms={rooms.length > 0} />
         )}

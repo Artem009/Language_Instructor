@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { BookIcon, ChatIcon, CloseIcon, LogoIcon, LogoutIcon, PlusIcon, SpinnerIcon } from '../../components/icons'
+import { BookIcon, CardsIcon, ChatIcon, CloseIcon, LogoIcon, LogoutIcon, PlusIcon, SpinnerIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import type { User } from '../auth/api'
 import { createRoom, errorText, LIMITS, type Room } from './api'
@@ -9,6 +9,8 @@ type Props = {
   rooms: Room[]
   activeRoomId: number | null
   vocabularyActive: boolean
+  cardsActive: boolean
+  dueCount: number | null
   onRoomCreated: (room: Room) => void
   onLogout: () => void
   className?: string
@@ -16,7 +18,7 @@ type Props = {
 
 const dateFormat = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short' })
 
-export function Sidebar({ user, rooms, activeRoomId, vocabularyActive, onRoomCreated, onLogout, className = '' }: Props) {
+export function Sidebar({ user, rooms, activeRoomId, vocabularyActive, cardsActive, dueCount, onRoomCreated, onLogout, className = '' }: Props) {
   const [creating, setCreating] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
@@ -64,6 +66,27 @@ export function Sidebar({ user, rooms, activeRoomId, vocabularyActive, onRoomCre
             <BookIcon className="size-[18px]" />
           </span>
           <span className="text-sm font-medium">Словник</span>
+        </Link>
+        <Link
+          href="/cards"
+          aria-current={cardsActive ? 'page' : undefined}
+          className={`group flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition ${
+            cardsActive ? 'bg-indigo-50 text-indigo-900' : 'text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <span
+            className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+              cardsActive ? 'bg-white text-indigo-600 shadow-sm' : 'bg-emerald-50 text-emerald-600 group-hover:bg-white'
+            }`}
+          >
+            <CardsIcon className="size-[18px]" />
+          </span>
+          <span className="flex-1 text-sm font-medium">Картки</span>
+          {!!dueCount && (
+            <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">
+              {dueCount >= 100 ? '99+' : dueCount}
+            </span>
+          )}
         </Link>
       </div>
 

@@ -63,3 +63,20 @@ export function updateWord(id: number, patch: { is_active?: boolean; translation
 export function deleteWord(id: number) {
   return apiDelete(`/vocabulary/${id}`)
 }
+
+export const CARDS_PAGE = 20
+// Скільки максимум рахуємо для лічильника «Картки (N)»; більше показуємо як «99+».
+export const CARDS_COUNT_MAX = 100
+
+// Слова, яким настав час повторення, спершу найстаріші.
+export function getCards(limit = CARDS_PAGE, wordLang = 'en') {
+  const q = new URLSearchParams({ limit: String(limit), word_lang: wordLang })
+  return apiGet<VocabularyWord[]>(`/vocabulary/cards?${q}`)
+}
+
+// 1 «Не знаю», 2 «Важко», 3 «Знаю», 4 «Легко». Повертає слово з новою датою повтору.
+export type Rating = 1 | 2 | 3 | 4
+
+export function reviewWord(id: number, rating: Rating) {
+  return apiPost<VocabularyWord>(`/vocabulary/${id}/review`, { rating })
+}
