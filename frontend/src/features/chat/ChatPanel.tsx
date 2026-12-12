@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AlertIcon, ArrowLeftIcon, ChatIcon, MicIcon, SendIcon, SpeakerIcon, SpinnerIcon, StopIcon, WaveIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import { ApiError } from '../../lib/api'
@@ -23,6 +23,7 @@ import { recordingSupported, useRecorder, type Recording } from './useRecorder'
 import { useVad, vadSupported } from './useVad'
 import { useWakeLock } from './useWakeLock'
 import { ReadableText, type PickedWord } from '../vocabulary/ReadableText'
+import { WordPopup } from '../vocabulary/WordPopup'
 import { useReadingMode } from '../vocabulary/useReadingMode'
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
@@ -64,6 +65,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   // Режим читання (великий шрифт, слова натискаються) і натиснуте слово (для попапу словника).
   const [reading, setReading] = useReadingMode()
   const [picked, setPicked] = useState<PickedWord | null>(null)
+  const closePicked = useCallback(() => setPicked(null), [])
   const vad = useVad({ onPhrase: handlePhrase })
   // Поки увімкнено режим розмови, екран не гасне (руки зайняті, торкнутися нема як).
   const wakeLock = useWakeLock(handsFree)
@@ -314,7 +316,14 @@ export function ChatPanel({ roomId }: { roomId: number }) {
           </>
         }
       />
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-4 py-6 sm:px-8">
+      <div
+        ref={scrollRef}
+        // Поки відкритий попап слова (на телефоні знизу), даємо стрічці місце під ним,
+        // щоб останні повідомлення можна було прокрутити вище попапу.
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-4 py-6 sm:px-8 ${
+          reading && picked ? 'pb-72 sm:pb-72' : ''
+        }`}
+      >
         {messages.length === 0 && pending === null ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
             <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-100 to-fuchsia-100 text-indigo-600">
@@ -376,6 +385,9 @@ export function ChatPanel({ roomId }: { roomId: number }) {
             {handsFreeError}
           </p>
         )
+      )}
+      {reading && picked && (
+        <WordPopup key={`${picked.messageId}:${picked.start}`} picked={picked} onClose={closePicked} />
       )}
       <Composer
         busy={reply.status === 'typing'}

@@ -33,6 +33,7 @@ export function ReadableText({
             key={i}
             role="button"
             tabIndex={0}
+            data-word
             aria-pressed={active}
             onClick={pick}
             onKeyDown={(e) => {
