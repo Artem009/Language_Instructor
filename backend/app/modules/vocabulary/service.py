@@ -195,16 +195,16 @@ async def review_word(
     )
 
     # ===================== REVIEW =====================
-    card, _ = get_scheduler().review_card(
-        card, Rating(rating), datetime.now(timezone.utc)
-    )
+    reviewed_at = datetime.now(timezone.utc)
+    card, _ = get_scheduler().review_card(card, Rating(rating), reviewed_at)
 
     # ===================== SAVE STATE =====================
     # Забув вивчене слово: Review -> Relearning.
     is_lapse = (
         word.state == VocabularyState.REVIEW and card.state == State.Relearning
     )
-    word = await VocabularyRepository(db).update_review_state(
+    repo = VocabularyRepository(db)
+    word = await repo.update_review_state(
         word=word,
         card=VocabularyCard(
             state=VocabularyState(card.state.value),
@@ -216,6 +216,10 @@ async def review_word(
         ),
         is_lapse=is_lapse,
     )
+
+    # ===================== LOG REVIEW =====================
+    # Журнал для статистики й підлаштування ваг FSRS; та сама транзакція.
+    await repo.add_review(word_id=word.id, rating=rating, reviewed_at=reviewed_at)
 
     # ===================== COMMIT AND RETURN WORD =====================
     await db.commit()
