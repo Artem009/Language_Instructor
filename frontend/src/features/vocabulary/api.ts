@@ -1,4 +1,4 @@
-import { ApiError, apiGet, apiPost, NetworkError } from '../../lib/api'
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, NetworkError } from '../../lib/api'
 
 export type VocabularyWord = {
   id: number
@@ -45,4 +45,21 @@ export function vocabularyErrorText(err: unknown): string {
     if (err.status === 502) return 'Не вдалося перекласти, спробуйте ще раз'
   }
   return 'Щось пішло не так, спробуйте ще раз'
+}
+
+export const WORDS_PAGE = 50
+
+// Сторінка словника, нові слова спершу. active = лише ті, що тренуємо з Ельзою.
+export function listWords({ active, offset }: { active: boolean; offset: number }) {
+  const q = new URLSearchParams({ limit: String(WORDS_PAGE), offset: String(offset) })
+  if (active) q.set('is_active', 'true')
+  return apiGet<VocabularyWord[]>(`/vocabulary?${q}`)
+}
+
+export function updateWord(id: number, patch: { is_active?: boolean; translation?: string }) {
+  return apiPatch<VocabularyWord>(`/vocabulary/${id}`, patch)
+}
+
+export function deleteWord(id: number) {
+  return apiDelete(`/vocabulary/${id}`)
 }

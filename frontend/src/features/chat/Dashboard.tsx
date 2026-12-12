@@ -5,12 +5,19 @@ import { navigate } from '../../lib/router'
 import { useVisualViewport } from '../../lib/useVisualViewport'
 import { getMe, logout, type User } from '../auth/api'
 import { errorText, listRooms, type Room } from './api'
+import { VocabularyPage } from '../vocabulary/VocabularyPage'
 import { ChatPanel, EmptyChat } from './ChatPanel'
 import { Sidebar } from './Sidebar'
 import { WelcomeToast } from './WelcomeToast'
 
-// Дашборд: ліворуч список чатів, праворуч вибраний чат.
-export function Dashboard({ roomId }: { roomId: number | null }) {
+// Що показуємо праворуч: нічого (вибір чату), чат або словник.
+export type DashboardView = { kind: 'home' } | { kind: 'chat'; roomId: number } | { kind: 'vocabulary' }
+
+// Дашборд: ліворуч список чатів, праворуч вибраний чат або словник.
+export function Dashboard({ view }: { view: DashboardView }) {
+  const roomId = view.kind === 'chat' ? view.roomId : null
+  // На телефоні видно або список (sidebar), або сторінку праворуч.
+  const showMain = view.kind !== 'home'
   const [user, setUser] = useState<User | null>(null)
   const [rooms, setRooms] = useState<Room[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -79,12 +86,19 @@ export function Dashboard({ roomId }: { roomId: number | null }) {
         user={user}
         rooms={rooms}
         activeRoomId={roomId}
+        vocabularyActive={view.kind === 'vocabulary'}
         onRoomCreated={onRoomCreated}
         onLogout={onLogout}
-        className={roomId ? 'hidden md:flex' : 'flex'}
+        className={showMain ? 'hidden md:flex' : 'flex'}
       />
-      <main className={`relative min-w-0 flex-1 flex-col ${roomId ? 'flex' : 'hidden md:flex'}`}>
-        {roomId ? <ChatPanel key={roomId} roomId={roomId} /> : <EmptyChat hasRooms={rooms.length > 0} />}
+      <main className={`relative min-w-0 flex-1 flex-col ${showMain ? 'flex' : 'hidden md:flex'}`}>
+        {view.kind === 'chat' ? (
+          <ChatPanel key={view.roomId} roomId={view.roomId} />
+        ) : view.kind === 'vocabulary' ? (
+          <VocabularyPage />
+        ) : (
+          <EmptyChat hasRooms={rooms.length > 0} />
+        )}
       </main>
     </div>
   )
