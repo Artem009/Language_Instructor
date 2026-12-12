@@ -91,3 +91,27 @@ class Vocabulary(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class VocabularyReview(Base):
+    """Журнал відповідей у картках: кожна відповідь окремим рядком.
+
+    Алгоритм його не читає. Потрібен для статистики й щоб згодом підлаштувати
+    ваги FSRS під користувача (оптимізатору fsrs треба: слово, оцінка, час).
+    """
+
+    __tablename__ = "vocabulary_reviews"
+    __table_args__ = (
+        # Історія відповідей слова в хронологічному порядку
+        Index("ix_vocabulary_reviews_word_id_reviewed_at", "word_id", "reviewed_at"),
+        CheckConstraint("rating BETWEEN 1 AND 4", name="ck_vocabulary_reviews_rating"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    word_id: Mapped[int] = mapped_column(ForeignKey("vocabulary.id", ondelete="CASCADE"))
+    # 1 Again «Не знаю», 2 Hard «Важко», 3 Good «Знаю», 4 Easy «Легко»
+    rating: Mapped[int] = mapped_column(SmallInteger)
+    reviewed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
