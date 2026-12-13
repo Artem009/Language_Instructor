@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ChatIcon, CloseIcon, LogoIcon, LogoutIcon, PlusIcon, SpinnerIcon } from '../../components/icons'
+import { BookIcon, CardsIcon, ChatIcon, CloseIcon, LogoIcon, LogoutIcon, PlusIcon, SpinnerIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import type { User } from '../auth/api'
 import { createRoom, errorText, LIMITS, type Room } from './api'
@@ -8,6 +8,9 @@ type Props = {
   user: User
   rooms: Room[]
   activeRoomId: number | null
+  vocabularyActive: boolean
+  cardsActive: boolean
+  dueCount: number | null
   onRoomCreated: (room: Room) => void
   onLogout: () => void
   className?: string
@@ -15,7 +18,7 @@ type Props = {
 
 const dateFormat = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short' })
 
-export function Sidebar({ user, rooms, activeRoomId, onRoomCreated, onLogout, className = '' }: Props) {
+export function Sidebar({ user, rooms, activeRoomId, vocabularyActive, cardsActive, dueCount, onRoomCreated, onLogout, className = '' }: Props) {
   const [creating, setCreating] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
@@ -45,6 +48,46 @@ export function Sidebar({ user, rooms, activeRoomId, onRoomCreated, onLogout, cl
             Новий чат
           </button>
         )}
+      </div>
+
+      <div className="px-3 pb-1">
+        <Link
+          href="/vocabulary"
+          aria-current={vocabularyActive ? 'page' : undefined}
+          className={`group flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition ${
+            vocabularyActive ? 'bg-indigo-50 text-indigo-900' : 'text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <span
+            className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+              vocabularyActive ? 'bg-white text-indigo-600 shadow-sm' : 'bg-amber-50 text-amber-600 group-hover:bg-white'
+            }`}
+          >
+            <BookIcon className="size-[18px]" />
+          </span>
+          <span className="text-sm font-medium">Словник</span>
+        </Link>
+        <Link
+          href="/cards"
+          aria-current={cardsActive ? 'page' : undefined}
+          className={`group flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition ${
+            cardsActive ? 'bg-indigo-50 text-indigo-900' : 'text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <span
+            className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+              cardsActive ? 'bg-white text-indigo-600 shadow-sm' : 'bg-emerald-50 text-emerald-600 group-hover:bg-white'
+            }`}
+          >
+            <CardsIcon className="size-[18px]" />
+          </span>
+          <span className="flex-1 text-sm font-medium">Картки</span>
+          {!!dueCount && (
+            <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">
+              {dueCount >= 100 ? '99+' : dueCount}
+            </span>
+          )}
+        </Link>
       </div>
 
       <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3" aria-label="Чати">

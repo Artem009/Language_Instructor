@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AlertIcon, ArrowLeftIcon, ChatIcon, MicIcon, SendIcon, SpeakerIcon, SpinnerIcon, StopIcon, WaveIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import { ApiError } from '../../lib/api'
@@ -13,15 +13,21 @@ import {
   retryReply,
   sendMessage,
   sendVoice,
+  updateRoomVocabMode,
   voiceErrorText,
   type Message,
   type Room,
+  type VocabMode,
   type VoiceConfig,
 } from './api'
 import { useReplyAudio } from './useReplyAudio'
 import { recordingSupported, useRecorder, type Recording } from './useRecorder'
 import { useVad, vadSupported } from './useVad'
 import { useWakeLock } from './useWakeLock'
+import { ReadableText, type PickedWord } from '../vocabulary/ReadableText'
+import { WordPopup } from '../vocabulary/WordPopup'
+import { useReadingMode } from '../vocabulary/useReadingMode'
+import { VocabModeMenu } from '../vocabulary/VocabModeMenu'
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
 
@@ -59,6 +65,10 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   useEffect(() => {
     handsFreeRef.current = handsFree
   }, [handsFree])
+  // Режим читання (великий шрифт, слова натискаються) і натиснуте слово (для попапу словника).
+  const [reading, setReading] = useReadingMode()
+  const [picked, setPicked] = useState<PickedWord | null>(null)
+  const closePicked = useCallback(() => setPicked(null), [])
   const vad = useVad({ onPhrase: handlePhrase })
   // Поки увімкнено режим розмови, екран не гасне (руки зайняті, торкнутися нема як).
   const wakeLock = useWakeLock(handsFree)
@@ -237,6 +247,21 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     }
   }
 
+  // Режим тренування слів: показуємо новий одразу, при помилці повертаємо старий.
+  async function changeVocabMode(vocabMode: VocabMode) {
+    if (state.status !== 'ready') return
+    const previous = state.room.vocab_mode
+    const setMode = (mode: VocabMode) =>
+      setState((s) => (s.status === 'ready' ? { ...s, room: { ...s.room, vocab_mode: mode } } : s))
+    setMode(vocabMode)
+    try {
+      await updateRoomVocabMode(roomId, vocabMode)
+    } catch (err) {
+      setMode(previous)
+      throw new Error(errorText(err))
+    }
+  }
+
   async function retry() {
     setReply({ status: 'typing' })
     try {
@@ -290,17 +315,34 @@ export function ChatPanel({ roomId }: { roomId: number }) {
       <ChatHeader
         title={room.title}
         action={
-          vadSupported() ? (
-            <HandsFreeToggle
-              on={handsFree}
-              // Поки вмикається (конфіг, модель, дозвіл на мікрофон), перемикач не чіпаємо.
-              disabled={manualRecording || (handsFree && (vad.status === 'idle' || vad.status === 'loading'))}
-              onToggle={toggleHandsFree}
+          <>
+            <VocabModeMenu mode={room.vocab_mode} onChange={changeVocabMode} />
+            <ReadingToggle
+              on={reading}
+              onToggle={() => {
+                setReading(!reading)
+                setPicked(null)
+              }}
             />
-          ) : undefined
+            {vadSupported() && (
+              <HandsFreeToggle
+                on={handsFree}
+                // Поки вмикається (конфіг, модель, дозвіл на мікрофон), перемикач не чіпаємо.
+                disabled={manualRecording || (handsFree && (vad.status === 'idle' || vad.status === 'loading'))}
+                onToggle={toggleHandsFree}
+              />
+            )}
+          </>
         }
       />
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-4 py-6 sm:px-8">
+      <div
+        ref={scrollRef}
+        // Поки відкритий попап слова (на телефоні знизу), даємо стрічці місце під ним,
+        // щоб останні повідомлення можна було прокрутити вище попапу.
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-4 py-6 sm:px-8 ${
+          reading && picked ? 'pb-72 sm:pb-72' : ''
+        }`}
+      >
         {messages.length === 0 && pending === null ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
             <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-100 to-fuchsia-100 text-indigo-600">
@@ -315,6 +357,9 @@ export function ChatPanel({ roomId }: { roomId: number }) {
               <MessageBubble
                 key={m.id}
                 message={m}
+                reading={reading}
+                picked={picked}
+                onPick={setPicked}
                 audio={
                   replyAudio.has(m.id)
                     ? { playing: replyAudio.playingId === m.id, onToggle: () => replyAudio.toggle(m.id) }
@@ -360,6 +405,9 @@ export function ChatPanel({ roomId }: { roomId: number }) {
           </p>
         )
       )}
+      {reading && picked && (
+        <WordPopup key={`${picked.messageId}:${picked.start}`} picked={picked} onClose={closePicked} />
+      )}
       <Composer
         busy={reply.status === 'typing'}
         micDisabled={handsFree}
@@ -376,7 +424,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
 
 function ChatHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <header className="flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/80 bg-white/80 px-3 backdrop-blur sm:px-6">
+    <header className="relative z-20 flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/80 bg-white/80 px-3 backdrop-blur sm:px-6">
       <Link
         href="/"
         aria-label="До списку чатів"
@@ -387,6 +435,29 @@ function ChatHeader({ title, action }: { title: string; action?: ReactNode }) {
       <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-tight text-slate-900">{title}</h1>
       {action}
     </header>
+  )
+}
+
+// Перемикач «Режим читання» в шапці чату: великий шрифт, слова можна натискати.
+function ReadingToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label="Режим читання"
+      onClick={onToggle}
+      title="Режим читання: великий шрифт, натисніть слово, щоб додати в словник"
+      className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium transition focus-visible:ring-4 focus-visible:ring-indigo-200 focus-visible:outline-none ${
+        on
+          ? 'border-transparent bg-amber-100 text-amber-900 ring-1 ring-amber-300'
+          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+      }`}
+    >
+      <span aria-hidden className="text-[15px] leading-none font-semibold tracking-tight">
+        A<span className="text-[11px]">a</span>
+      </span>
+      <span className="hidden sm:inline">Читання</span>
+    </button>
   )
 }
 
@@ -535,18 +606,36 @@ function HandsFreePanel({
 
 type BubbleAudio = { playing: boolean; onToggle: () => void }
 
-function MessageBubble({ message, audio }: { message: Message; audio?: BubbleAudio }) {
+function MessageBubble({
+  message,
+  audio,
+  reading,
+  picked,
+  onPick,
+}: {
+  message: Message
+  audio?: BubbleAudio
+  reading: boolean
+  picked: PickedWord | null
+  onPick: (word: PickedWord) => void
+}) {
   const mine = message.role === 'user'
   return (
     <li className={`animate-fade-up flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
       <div
-        className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed break-words whitespace-pre-wrap shadow-sm sm:max-w-[75%] ${
+        className={`max-w-[85%] rounded-2xl px-4 py-2.5 break-words whitespace-pre-wrap shadow-sm sm:max-w-[75%] ${
+          reading ? 'text-[19px] leading-[1.85] sm:text-[20px]' : 'text-[15px] leading-relaxed'
+        } ${
           mine
             ? 'rounded-br-md bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-indigo-500/20'
             : 'rounded-bl-md border border-slate-200 bg-white text-slate-800'
         }`}
       >
-        {message.content}
+        {reading ? (
+          <ReadableText messageId={message.id} text={message.content} mine={mine} picked={picked} onPick={onPick} />
+        ) : (
+          message.content
+        )}
       </div>
       <span className="mt-1 flex items-center gap-2 px-1 text-[11px] text-slate-400">
         {timeFormat.format(new Date(message.created_at))}

@@ -89,3 +89,14 @@ export const StopIcon = (p: IconProps) => (
 export const SpeakerIcon = (p: IconProps) => (
   <svg {...base} {...p}><path d="M4 9.5h3l4.5-4v13l-4.5-4H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg>
 )
+// Книга: словник.
+export const BookIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5v-15Z" /><path d="M5 20.5A2.5 2.5 0 0 1 7.5 18H19v3H7.5" /><path d="M9 7.5h6" /></svg>
+)
+export const TrashIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5l.8-12M10 11v5.5M14 11v5.5" /></svg>
+)
+// Стопка карток: повторення слів.
+export const CardsIcon = (p: IconProps) => (
+  <svg {...base} {...p}><rect x="3.5" y="7" width="13" height="13" rx="2.5" /><path d="M7.5 4h10A2.5 2.5 0 0 1 20 6.5v10" /></svg>
+)

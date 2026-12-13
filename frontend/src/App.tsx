@@ -2,20 +2,22 @@ import { useEffect } from 'react'
 import { AuthLayout } from './features/auth/AuthLayout'
 import { LoginForm } from './features/auth/LoginForm'
 import { RegisterForm } from './features/auth/RegisterForm'
-import { Dashboard } from './features/chat/Dashboard'
+import { Dashboard, type DashboardView } from './features/chat/Dashboard'
 import { useToken } from './lib/auth'
 import { navigate, usePath } from './lib/router'
 
-// Маршрути: /login, /register (лише без токена), / і /chats/:id (лише з токеном).
-type Route = { redirect: string } | { page: 'login' } | { page: 'register' } | { page: 'dashboard'; roomId: number | null }
+// Маршрути: /login, /register (лише без токена), /, /chats/:id, /vocabulary і /cards (лише з токеном).
+type Route = { redirect: string } | { page: 'login' } | { page: 'register' } | { page: 'dashboard'; view: DashboardView }
 
 function resolve(path: string, authed: boolean): Route {
   if (path === '/login') return authed ? { redirect: '/' } : { page: 'login' }
   if (path === '/register') return authed ? { redirect: '/' } : { page: 'register' }
   if (!authed) return { redirect: '/login' }
   const chat = path.match(/^\/chats\/(\d+)$/)
-  if (chat) return { page: 'dashboard', roomId: Number(chat[1]) }
-  if (path === '/') return { page: 'dashboard', roomId: null }
+  if (chat) return { page: 'dashboard', view: { kind: 'chat', roomId: Number(chat[1]) } }
+  if (path === '/vocabulary') return { page: 'dashboard', view: { kind: 'vocabulary' } }
+  if (path === '/cards') return { page: 'dashboard', view: { kind: 'cards' } }
+  if (path === '/') return { page: 'dashboard', view: { kind: 'home' } }
   return { redirect: '/' }
 }
 
@@ -45,5 +47,5 @@ export default function App() {
       </AuthLayout>
     )
   }
-  return <Dashboard roomId={route.roomId} />
+  return <Dashboard view={route.view} />
 }
