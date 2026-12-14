@@ -1,13 +1,12 @@
 // Розбиття тексту повідомлення на слова для режиму читання.
 
 export type Token =
-  | { kind: 'word'; text: string; start: number; tappable: boolean }
+  | { kind: 'word'; text: string; start: number }
   | { kind: 'text'; text: string }
 
 // Слово: літери (з діакритикою), всередині можуть бути апостроф або дефіс: don't, well-known.
 const WORD = /[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/gu
-// Натискати можна лише слова латиницею (англійська, німецька, іспанська...), не українські.
-const LATIN = /\p{Script=Latin}/u
+// Натискати можна будь-яке слово. Чи воно з мови, яку вивчаєш, перевіряє сервер (AI) при додаванні.
 
 export function tokenize(text: string): Token[] {
   const tokens: Token[] = []
@@ -15,7 +14,7 @@ export function tokenize(text: string): Token[] {
   for (const m of text.matchAll(WORD)) {
     const start = m.index
     if (start > last) tokens.push({ kind: 'text', text: text.slice(last, start) })
-    tokens.push({ kind: 'word', text: m[0], start, tappable: LATIN.test(m[0]) })
+    tokens.push({ kind: 'word', text: m[0], start })
     last = start + m[0].length
   }
   if (last < text.length) tokens.push({ kind: 'text', text: text.slice(last) })

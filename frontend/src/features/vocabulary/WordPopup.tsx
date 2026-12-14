@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertIcon, CheckIcon, CloseIcon, PlusIcon, SpinnerIcon } from '../../components/icons'
-import { addWord, existingWord, lookupWord, vocabularyErrorText, type VocabularyWord } from './api'
+import { addWord, existingWord, isNotTargetLanguage, lookupWord, vocabularyErrorText, type VocabularyWord } from './api'
 import type { PickedWord } from './ReadableText'
 
 type View =
@@ -9,7 +9,8 @@ type View =
   | { status: 'adding' }
   // added: щойно додали; known: було раніше (знайшли або сервер відповів 409)
   | { status: 'added' | 'known'; word: VocabularyWord }
-  | { status: 'error'; text: string; retry: 'lookup' | 'add' }
+  // retry null: повтор не допоможе (слово не з мови, яку вивчаєш)
+  | { status: 'error'; text: string; retry: 'lookup' | 'add' | null }
 
 const STATE_LABEL: Record<VocabularyWord['state'], string> = {
   1: 'Вивчається',
@@ -73,7 +74,11 @@ export function WordPopup({ picked, onClose }: { picked: PickedWord; onClose: ()
       setView({ status: 'added', word })
     } catch (err) {
       const existing = existingWord(err)
-      setView(existing ? { status: 'known', word: existing } : { status: 'error', text: vocabularyErrorText(err), retry: 'add' })
+      setView(
+        existing
+          ? { status: 'known', word: existing }
+          : { status: 'error', text: vocabularyErrorText(err), retry: isNotTargetLanguage(err) ? null : 'add' },
+      )
     }
   }
 
@@ -149,20 +154,22 @@ export function WordPopup({ picked, onClose }: { picked: PickedWord; onClose: ()
             <p role="alert" className="flex items-center gap-2 text-rose-700">
               <AlertIcon className="size-5 shrink-0" /> {view.text}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                if (view.retry === 'add') {
-                  void add()
-                  return
-                }
-                setView({ status: 'loading' })
-                setAttempt((n) => n + 1)
-              }}
-              className="mt-3 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-base font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
-            >
-              Спробувати ще раз
-            </button>
+            {view.retry && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (view.retry === 'add') {
+                    void add()
+                    return
+                  }
+                  setView({ status: 'loading' })
+                  setAttempt((n) => n + 1)
+                }}
+                className="mt-3 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-base font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+              >
+                Спробувати ще раз
+              </button>
+            )}
           </>
         )}
       </div>

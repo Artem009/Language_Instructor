@@ -34,9 +34,17 @@ export function existingWord(err: unknown): VocabularyWord | null {
   return detail?.word ?? null
 }
 
+// 422 при додаванні: AI визначив, що слово не з мови, яку вивчаєш (нічого не збережено).
+export function isNotTargetLanguage(err: unknown): boolean {
+  if (!(err instanceof ApiError) || err.status !== 422) return false
+  const detail = err.detail as { code?: string } | null
+  return detail?.code === 'not_target_language'
+}
+
 export function vocabularyErrorText(err: unknown): string {
   if (err instanceof NetworkError) return 'Немає зв’язку із сервером'
   if (err instanceof ApiError) {
+    if (isNotTargetLanguage(err)) return 'Це слово не з мови, яку ви вивчаєте'
     if (err.status === 503) return 'Переклад не налаштований на сервері'
     if (err.status === 502) return 'Не вдалося перекласти, спробуйте ще раз'
   }

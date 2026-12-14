@@ -85,10 +85,13 @@ def build_vocab_training_prompt(
 # Інструкція для перекладу слова, яке додаєш у словник.
 TRANSLATE_WORD_PROMPT = (
     "You help a language learner build a personal dictionary. "
-    "You get a word in language '{word_lang}' (ISO 639-1 code) and, if available, "
-    "the sentence where it appeared. Return its base dictionary form (lemma) in "
-    "'{word_lang}' and a short translation into '{translation_lang}' in the meaning "
-    "used in that sentence."
+    "The learner studies language '{word_lang}' (ISO 639-1 code); their native "
+    "language is '{translation_lang}'. You get a word and, if available, the sentence "
+    "where it appeared. First decide whether the word is a word of '{word_lang}'. "
+    "If it is not (for example, it is a word of '{translation_lang}' or of any other "
+    "language), set is_word_lang to false and leave lemma and translation empty. "
+    "Otherwise return its base dictionary form (lemma) in '{word_lang}' and a short "
+    "translation into '{translation_lang}' in the meaning used in that sentence."
 )
 
 

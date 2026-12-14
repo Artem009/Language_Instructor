@@ -35,6 +35,10 @@ class WordAlreadyExists(Exception):
         self.word = word
 
 
+class WordNotInTargetLanguage(Exception):
+    """AI визначив, що слово не з мови, яку вивчає користувач: нічого не збережено (назовні 422)."""
+
+
 class TranslationFailed(Exception):
     """AI не переклав слово, тому слово не збережене (назовні 503 або 502)."""
 
@@ -85,6 +89,11 @@ async def add_word(
         raise TranslationFailed(not_configured=True) from exc
     except AIRequestFailed as exc:
         raise TranslationFailed() from exc
+
+    # ===================== CHECK WORD IS IN TARGET LANGUAGE =====================
+    # Напр. натиснули українське слово, а вчать англійську: у словник не додаємо.
+    if not result.is_word_lang:
+        raise WordNotInTargetLanguage
 
     # ===================== CHECK BASE FORM IS NOT IN VOCABULARY =====================
     # running -> run: базова форма могла вже бути в словнику.

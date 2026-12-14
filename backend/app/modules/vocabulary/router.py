@@ -34,8 +34,9 @@ async def add_word(
 ):
     """Додає слово в базовій формі з AI-перекладом.
 
-    409: слово вже є (у detail.word саме слово). 503: AI не налаштований,
-    502: AI не відповів; в обох випадках слово не збережене.
+    409: слово вже є (у detail.word саме слово). 422: слово не з мови, яку
+    користувач вивчає. 503: AI не налаштований, 502: AI не відповів.
+    У разі 422/502/503 слово не збережене.
     """
     try:
         return await service.add_word(
@@ -52,6 +53,11 @@ async def add_word(
                 "message": "Word already in vocabulary",
                 "word": exc.word.model_dump(mode="json"),
             },
+        )
+    except service.WordNotInTargetLanguage:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {"message": "Word is not in the target language", "code": "not_target_language"},
         )
     except service.TranslationFailed as exc:
         if exc.not_configured:
