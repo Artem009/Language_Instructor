@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from pydantic import ValidationError
 from redis.asyncio import Redis
 
 from app.core.redis import KEY_PREFIX
@@ -31,7 +32,14 @@ class UserRedisRepository:
 
     async def get(self, *, user_id: int) -> UserRead | None:
         raw = await self.redis.get(self._key(user_id))
-        return UserRead.model_validate_json(raw) if raw else None
+        if not raw:
+            return None
+        try:
+            return UserRead.model_validate_json(raw)
+        except ValidationError:
+            # Запис старого формату (до зміни UserRead): вважаємо промахом,
+            # виклик перечитає користувача з Postgres і перезапише ключ.
+            return None
 
     async def delete(self, *, user_id: int) -> None:
         await self.redis.delete(self._key(user_id))

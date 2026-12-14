@@ -64,6 +64,8 @@ async def voice_message(
             db,
             room_id=room_id,
             user_id=user.id,
+            target_language=user.target_language,
+            native_language=user.native_language,
             audio=data,
             mime=audio.content_type or "",
             duration_seconds=duration_seconds,

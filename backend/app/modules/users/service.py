@@ -2,6 +2,7 @@ from redis.asyncio import Redis
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.security import (
     DUMMY_PASSWORD_HASH,
     create_access_token,
@@ -14,7 +15,8 @@ from app.modules.sessions.service import create_session
 from app.modules.users.models import User
 from app.modules.users.redis_repository import UserRedisRepository
 from app.modules.users.repository import UserRepository
-from app.modules.users.schemas import UserLogin, UserRead, UserRegister
+from app.modules.languages import service as languages_service
+from app.modules.users.schemas import UserLogin, UserRead, UserRegister, UserUpdate
 
 
 class EmailAlreadyRegistered(Exception):
@@ -25,6 +27,19 @@ class InvalidCredentials(Exception):
     pass
 
 
+class LanguageNotAvailable(Exception):
+    """Мови немає в таблиці languages або її не можна обрати в цій ролі."""
+
+    def __init__(self, *, field: str, code: str) -> None:
+        super().__init__(f"{field}: language {code!r} is not available")
+        self.field = field
+        self.code = code
+
+
+class SameTargetAndNative(Exception):
+    """Мова, яку вивчаєш, збігається з рідною."""
+
+
 async def register_user(
     db: AsyncSession, *, redis: Redis, data: UserRegister
 ) -> tuple[UserRead, str]:
@@ -32,22 +47,30 @@ async def register_user(
     Повертає користувача без пароля і JWT, як після логіну."""
     # ========================== REGISTER ==========================
 
-    # ===================== SAVE USER WITH HASHED PASSWORD =====================
+    # ===================== SAVE USER WITH HASHED PASSWORD AND DEFAULT LANGUAGES =====================
+    # Мови й рівень за замовчуванням беруться з .env; користувач змінить їх у профілі.
     try:
         user = await UserRepository(db).add(
             user=User(
                 name=data.name,
                 email=data.email,
                 password=hash_password(data.password),
+                target_language=settings.default_target_language,
+                native_language=settings.default_native_language,
+                level=settings.default_level,
             )
         )
         await db.commit()
-    except IntegrityError as exc:  # унікальний індекс на email
+    except IntegrityError as exc:
         await db.rollback()
-        raise EmailAlreadyRegistered from exc
+        # 23505 = порушення унікальності (email). Інше (напр. мови з .env немає
+        # в таблиці languages) не ховаємо під "email зайнятий".
+        if getattr(exc.orig, "sqlstate", None) == "23505":
+            raise EmailAlreadyRegistered from exc
+        raise
 
     # ===================== START SESSION (AUTO LOGIN) =====================
-    user_read = UserRead(id=user.id, name=user.name, email=user.email)
+    user_read = UserRead.model_validate(user)
     token = await start_session(db, redis=redis, user=user_read)
 
     # ===================== RETURN USER AND JWT =====================
@@ -102,3 +125,52 @@ async def start_session(db: AsyncSession, *, redis: Redis, user: UserRead) -> st
 async def get_user(db: AsyncSession, *, user_id: int) -> UserRead | None:
     """Користувач без пароля або None, якщо такого немає."""
     return await UserRepository(db).get_by_id(user_id=user_id)
+
+
+async def update_profile(
+    db: AsyncSession, *, redis: Redis, user: UserRead, data: UserUpdate
+) -> UserRead:
+    """Змінює мови й рівень користувача. Нову мову перевіряємо за таблицею languages
+    (існує і дозволена для ролі); поточне значення приймаємо завжди, навіть якщо мова
+    прихована (напр. задана вручну в БД)."""
+    # ========================== UPDATE PROFILE ==========================
+
+    # ===================== COLLECT CHANGED FIELDS =====================
+    changes = {
+        field: value
+        for field, value in data.model_dump(exclude_unset=True, exclude_none=True).items()
+        if value != getattr(user, field)
+    }
+    if not changes:
+        return user
+
+    # ===================== VALIDATE TARGET LANGUAGE =====================
+    if "target_language" in changes:
+        code = changes["target_language"]
+        language = await languages_service.get_language(db, code=code)
+        if language is None or not language.can_target:
+            raise LanguageNotAvailable(field="target_language", code=code)
+
+    # ===================== VALIDATE NATIVE LANGUAGE =====================
+    if "native_language" in changes:
+        code = changes["native_language"]
+        language = await languages_service.get_language(db, code=code)
+        if language is None or not language.can_native:
+            raise LanguageNotAvailable(field="native_language", code=code)
+
+    # ===================== CHECK TARGET DIFFERS FROM NATIVE =====================
+    target = changes.get("target_language", user.target_language)
+    native = changes.get("native_language", user.native_language)
+    if target == native:
+        raise SameTargetAndNative
+
+    # ===================== SAVE CHANGES =====================
+    await UserRepository(db).update(user_id=user.id, changes=changes)
+    await db.commit()
+
+    # ===================== DROP USER CACHE =====================
+    # Наступний запит перечитає користувача з Postgres і закешує нову версію.
+    await UserRedisRepository(redis).delete(user_id=user.id)
+
+    # ===================== RETURN UPDATED USER =====================
+    return user.model_copy(update=changes)

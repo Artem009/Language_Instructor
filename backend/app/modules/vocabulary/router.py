@@ -34,11 +34,18 @@ async def add_word(
 ):
     """Додає слово в базовій формі з AI-перекладом.
 
-    409: слово вже є (у detail.word саме слово). 503: AI не налаштований,
-    502: AI не відповів; в обох випадках слово не збережене.
+    409: слово вже є (у detail.word саме слово). 422: слово не з мови, яку
+    користувач вивчає. 503: AI не налаштований, 502: AI не відповів.
+    У разі 422/502/503 слово не збережене.
     """
     try:
-        return await service.add_word(db, user_id=user.id, data=data)
+        return await service.add_word(
+            db,
+            user_id=user.id,
+            word_lang=user.target_language,
+            translation_lang=user.native_language,
+            data=data,
+        )
     except service.WordAlreadyExists as exc:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -46,6 +53,11 @@ async def add_word(
                 "message": "Word already in vocabulary",
                 "word": exc.word.model_dump(mode="json"),
             },
+        )
+    except service.WordNotInTargetLanguage:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {"message": "Word is not in the target language", "code": "not_target_language"},
         )
     except service.TranslationFailed as exc:
         if exc.not_configured:
@@ -58,41 +70,41 @@ async def add_word(
 @router.get("/lookup", response_model=VocabularyRead | None)
 async def lookup_word(
     word: str = Query(min_length=1, max_length=100),
-    word_lang: str = Query("en", min_length=2, max_length=8),
     user: UserRead = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Для попапу: слово зі словника або null, якщо його там немає."""
-    return await service.find_word(db, user_id=user.id, word=word, word_lang=word_lang)
+    """Для попапу: слово мовою, яку користувач вивчає, зі словника або null, якщо його там немає."""
+    return await service.find_word(
+        db, user_id=user.id, word=word, word_lang=user.target_language
+    )
 
 
 @router.get("/cards", response_model=list[VocabularyRead])
 async def get_cards(
-    word_lang: str = Query("en", min_length=2, max_length=8),
     limit: int = Query(CARDS_LIMIT_DEFAULT, ge=1, le=CARDS_LIMIT_MAX),
     user: UserRead = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Картки: слова цієї мови, яким настав час повторення (due <= зараз)."""
+    """Картки: слова мови, яку користувач вивчає, яким настав час повторення (due <= зараз)."""
     return await service.get_cards(
-        db, user_id=user.id, word_lang=word_lang.strip().lower(), limit=limit
+        db, user_id=user.id, word_lang=user.target_language, limit=limit
     )
 
 
 @router.get("", response_model=list[VocabularyRead])
 async def list_words(
-    word_lang: str | None = Query(None, min_length=2, max_length=8),
     is_active: bool | None = None,
     limit: int = Query(VOCABULARY_LIMIT_DEFAULT, ge=1, le=VOCABULARY_LIMIT_MAX),
     offset: int = Query(0, ge=0),
     user: UserRead = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Слова словника, нові спершу. Фільтри необов'язкові."""
+    """Слова словника мовою, яку користувач зараз вивчає, нові спершу.
+    Слова інших мов (після зміни мови в профілі) приховані, але не видалені."""
     return await service.list_words(
         db,
         user_id=user.id,
-        word_lang=word_lang,
+        word_lang=user.target_language,
         is_active=is_active,
         limit=limit,
         offset=offset,

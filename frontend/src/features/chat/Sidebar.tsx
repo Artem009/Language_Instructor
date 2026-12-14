@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { BookIcon, CardsIcon, ChatIcon, CloseIcon, LogoIcon, LogoutIcon, PlusIcon, SpinnerIcon } from '../../components/icons'
+import { BookIcon, CardsIcon, ChatIcon, CloseIcon, LogoIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import type { User } from '../auth/api'
 import { createRoom, errorText, LIMITS, type Room } from './api'
@@ -10,6 +10,7 @@ type Props = {
   activeRoomId: number | null
   vocabularyActive: boolean
   cardsActive: boolean
+  profileActive: boolean
   dueCount: number | null
   onRoomCreated: (room: Room) => void
   onLogout: () => void
@@ -18,7 +19,18 @@ type Props = {
 
 const dateFormat = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short' })
 
-export function Sidebar({ user, rooms, activeRoomId, vocabularyActive, cardsActive, dueCount, onRoomCreated, onLogout, className = '' }: Props) {
+export function Sidebar({
+  user,
+  rooms,
+  activeRoomId,
+  vocabularyActive,
+  cardsActive,
+  profileActive,
+  dueCount,
+  onRoomCreated,
+  onLogout,
+  className = '',
+}: Props) {
   const [creating, setCreating] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
@@ -126,14 +138,25 @@ export function Sidebar({ user, rooms, activeRoomId, vocabularyActive, cardsActi
         )}
       </nav>
 
-      <div className="flex items-center gap-3 border-t border-slate-100 px-4 py-3.5">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-sm font-semibold text-white">
-          {user.name.trim().charAt(0).toUpperCase()}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-slate-800">{user.name}</p>
-          <p className="truncate text-xs text-slate-400">{user.email}</p>
-        </div>
+      <div className="flex items-center gap-2 border-t border-slate-100 px-3 py-2.5">
+        {/* Ім'я й аватар ведуть у профіль (мови й рівень) */}
+        <Link
+          href="/profile"
+          aria-current={profileActive ? 'page' : undefined}
+          title="Профіль: мови й рівень"
+          className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-1.5 transition ${
+            profileActive ? 'bg-indigo-50' : 'hover:bg-slate-50'
+          }`}
+        >
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-sm font-semibold text-white">
+            {user.name.trim().charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-slate-800">{user.name}</p>
+            <p className="truncate text-xs text-slate-400">{user.email}</p>
+          </div>
+          <SettingsIcon className={`size-5 shrink-0 ${profileActive ? 'text-indigo-600' : 'text-slate-400'}`} />
+        </Link>
         <button
           type="button"
           disabled={loggingOut}

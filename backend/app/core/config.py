@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.modules.users.enums import CefrLevel
+
 # .env лежить у корені репозиторію (поруч з docker-compose.yml)
 ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 
@@ -23,6 +25,13 @@ class Settings(BaseSettings):
     ai_persona: str = "friend"
     # Модель для перекладу слів у словник (коротка структурована відповідь).
     translation_model: str = "claude-haiku-5-5"
+
+    # ===================== МОВИ НОВОГО КОРИСТУВАЧА =====================
+    # Що отримує користувач при реєстрації (далі змінює в профілі).
+    # Коди мають бути в таблиці languages, інакше реєстрація впаде.
+    default_target_language: str = "en"
+    default_native_language: str = "uk"
+    default_level: CefrLevel = CefrLevel.B1
 
     # ===================== FSRS: повторення слів у картках =====================
     # Бажана ймовірність згадати слово в день повторення (0.9 = 90%). Вище = частіші повторення.
@@ -56,10 +65,11 @@ class Settings(BaseSettings):
     stt_model: str = "gpt-4o-transcribe"
     stt_language: str = ""  # ISO-639-1, підказка моделі; порожній рядок = автовизначення
     # Текстова підказка для розпізнавання (параметр prompt): які мови очікувати, імена тощо.
-    # Масиву мов OpenAI не приймає, тож так зменшуємо плутанину з російською. Порожньо = без підказки.
+    # Масиву мов OpenAI не приймає, тож мови користувача називаємо тут. Шаблон: {target_language}
+    # і {native_language} замінюються англійськими назвами мов з профілю. Порожньо = без підказки.
     stt_prompt: str = (
         "A casual conversation between a user and their friend Elsa. "
-        "The speaker talks in English or Ukrainian, never Russian."
+        "The speaker talks in {target_language} or {native_language}."
     )
     # Синтез мовлення (text-to-speech) через Google Gemini.
     # Ключ Google AI Studio: порожній дозволено; без нього відповідь прийде лише текстом.

@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.users.models import User
@@ -15,10 +15,17 @@ class UserRepository:
         """Користувач без пароля: пароль навіть не вибирається з БД."""
         row = (
             await self.db.execute(
-                select(User.id, User.name, User.email).where(User.id == user_id)
+                select(
+                    User.id,
+                    User.name,
+                    User.email,
+                    User.target_language,
+                    User.native_language,
+                    User.level,
+                ).where(User.id == user_id)
             )
         ).one_or_none()
-        return UserRead(id=row.id, name=row.name, email=row.email) if row else None
+        return UserRead.model_validate(row) if row else None
 
     async def get_password_by_email(self, *, email: str) -> UserCredentials | None:
         """Лише id і хеш пароля (id потрібен, щоб після логіну створити сесію)."""
@@ -34,3 +41,10 @@ class UserRepository:
         self.db.add(user)
         await self.db.flush()
         return user
+
+    async def update(self, *, user_id: int, changes: dict[str, object]) -> None:
+        """Змінює передані колонки користувача (без commit)."""
+        if changes:
+            await self.db.execute(
+                update(User).where(User.id == user_id).values(**changes)
+            )

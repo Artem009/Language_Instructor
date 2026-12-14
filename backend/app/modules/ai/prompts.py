@@ -10,8 +10,11 @@ PERSONAS_DIR = Path(__file__).resolve().parent / "personas"
 _PERSONA_NAME = re.compile(r"^[a-z0-9_-]+$")
 
 
-# Плейсхолдер у тексті персони, замість якого підставляється ім'я користувача з профілю.
+# Плейсхолдери в тексті персони; значення беруться з профілю користувача.
 USER_NAME_PLACEHOLDER = "{user_name}"
+TARGET_LANGUAGE_PLACEHOLDER = "{target_language}"  # мова, яку вивчає (англійська назва з languages)
+NATIVE_LANGUAGE_PLACEHOLDER = "{native_language}"  # рідна мова (англійська назва з languages)
+LEVEL_PLACEHOLDER = "{level}"  # рівень CEFR: A1...C2
 
 
 class PersonaNotFound(Exception):
@@ -43,10 +46,20 @@ def get_system_prompt() -> str | None:
     return text or None
 
 
-def build_system_prompt(*, user_name: str) -> str | None:
-    """Системний промпт для конкретного користувача: {user_name} у персоні -> ім'я з профілю."""
+def build_system_prompt(
+    *, user_name: str, target_language: str, native_language: str, level: str
+) -> str | None:
+    """Системний промпт для конкретного користувача: плейсхолдери персони -> дані профілю.
+    Мови передаються назвами англійською ("English", "Ukrainian"), бо персона англійською."""
     prompt = get_system_prompt()
-    return prompt.replace(USER_NAME_PLACEHOLDER, user_name) if prompt else None
+    if not prompt:
+        return None
+    return (
+        prompt.replace(USER_NAME_PLACEHOLDER, user_name)
+        .replace(TARGET_LANGUAGE_PLACEHOLDER, target_language)
+        .replace(NATIVE_LANGUAGE_PLACEHOLDER, native_language)
+        .replace(LEVEL_PLACEHOLDER, level)
+    )
 
 
 # Блок до промпту персони: слова зі словника, які співрозмовник тренує в розмові.
@@ -72,10 +85,13 @@ def build_vocab_training_prompt(
 # Інструкція для перекладу слова, яке додаєш у словник.
 TRANSLATE_WORD_PROMPT = (
     "You help a language learner build a personal dictionary. "
-    "You get a word in language '{word_lang}' (ISO 639-1 code) and, if available, "
-    "the sentence where it appeared. Return its base dictionary form (lemma) in "
-    "'{word_lang}' and a short translation into '{translation_lang}' in the meaning "
-    "used in that sentence."
+    "The learner studies language '{word_lang}' (ISO 639-1 code); their native "
+    "language is '{translation_lang}'. You get a word and, if available, the sentence "
+    "where it appeared. First decide whether the word is a word of '{word_lang}'. "
+    "If it is not (for example, it is a word of '{translation_lang}' or of any other "
+    "language), set is_word_lang to false and leave lemma and translation empty. "
+    "Otherwise return its base dictionary form (lemma) in '{word_lang}' and a short "
+    "translation into '{translation_lang}' in the meaning used in that sentence."
 )
 
 

@@ -1,5 +1,7 @@
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.modules.users.enums import CefrLevel
+
 
 class UserRegister(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -26,6 +28,22 @@ class UserRead(BaseModel):
     id: int
     name: str
     email: EmailStr
+    target_language: str
+    native_language: str
+    level: CefrLevel
+
+
+class UserUpdate(BaseModel):
+    """Зміна профілю: лише передані поля. Коди мов перевіряє сервіс (є в languages і доступні для ролі)."""
+
+    target_language: str | None = Field(default=None, min_length=2, max_length=8)
+    native_language: str | None = Field(default=None, min_length=2, max_length=8)
+    level: CefrLevel | None = None
+
+    @field_validator("target_language", "native_language", mode="before")
+    @classmethod
+    def normalize_lang(cls, v: object) -> object:
+        return v.strip().lower() if isinstance(v, str) else v
 
 
 class UserLogin(BaseModel):

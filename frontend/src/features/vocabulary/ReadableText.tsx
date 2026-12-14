@@ -4,7 +4,7 @@ import { sentenceAt, tokenize } from './tokenize'
 // Слово, яке натиснули в режимі читання, разом із реченням (контекстом).
 export type PickedWord = { messageId: number; start: number; word: string; sentence: string }
 
-// Текст повідомлення, де кожне слово латиницею є кнопкою з великою зоною дотику.
+// Текст повідомлення, де кожне слово є кнопкою з великою зоною дотику.
 export function ReadableText({
   messageId,
   text,
@@ -22,7 +22,7 @@ export function ReadableText({
   return (
     <>
       {tokens.map((t, i) => {
-        if (t.kind === 'text' || !t.tappable) return <span key={i}>{t.text}</span>
+        if (t.kind === 'text') return <span key={i}>{t.text}</span>
         const active = picked?.messageId === messageId && picked.start === t.start
         const pick = () =>
           onPick({ messageId, start: t.start, word: t.text, sentence: sentenceAt(text, t.start) })

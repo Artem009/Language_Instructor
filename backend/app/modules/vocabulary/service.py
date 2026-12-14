@@ -35,6 +35,10 @@ class WordAlreadyExists(Exception):
         self.word = word
 
 
+class WordNotInTargetLanguage(Exception):
+    """AI визначив, що слово не з мови, яку вивчає користувач: нічого не збережено (назовні 422)."""
+
+
 class TranslationFailed(Exception):
     """AI не переклав слово, тому слово не збережене (назовні 503 або 502)."""
 
@@ -51,16 +55,24 @@ async def _get_own_word(db: AsyncSession, *, user_id: int, word_id: int) -> Voca
 
 
 async def add_word(
-    db: AsyncSession, *, user_id: int, data: VocabularyCreate
+    db: AsyncSession,
+    *,
+    user_id: int,
+    word_lang: str,
+    translation_lang: str,
+    data: VocabularyCreate,
 ) -> VocabularyRead:
-    """Додає слово в базовій формі з AI-перекладом. Без перекладу слово не зберігаємо."""
+    """Додає слово в базовій формі з AI-перекладом. Без перекладу слово не зберігаємо.
+
+    word_lang: мова, яку користувач вивчає; translation_lang: його рідна мова (з профілю).
+    """
     # ========================== ADD WORD ==========================
     repo = VocabularyRepository(db)
 
     # ===================== CHECK CLICKED WORD IS NOT IN VOCABULARY =====================
     # Щоб не платити за переклад слова, яке вже є.
     existing = await repo.get_by_word(
-        user_id=user_id, word=data.word, word_lang=data.word_lang
+        user_id=user_id, word=data.word, word_lang=word_lang
     )
     if existing is not None:
         raise WordAlreadyExists(word=VocabularyRead.model_validate(existing))
@@ -69,8 +81,8 @@ async def add_word(
     try:
         result = await translate_word(
             word=data.word,
-            word_lang=data.word_lang,
-            translation_lang=data.translation_lang,
+            word_lang=word_lang,
+            translation_lang=translation_lang,
             context=data.context,
         )
     except AIKeyNotConfigured as exc:
@@ -78,12 +90,17 @@ async def add_word(
     except AIRequestFailed as exc:
         raise TranslationFailed() from exc
 
+    # ===================== CHECK WORD IS IN TARGET LANGUAGE =====================
+    # Напр. натиснули українське слово, а вчать англійську: у словник не додаємо.
+    if not result.is_word_lang:
+        raise WordNotInTargetLanguage
+
     # ===================== CHECK BASE FORM IS NOT IN VOCABULARY =====================
     # running -> run: базова форма могла вже бути в словнику.
     lemma = result.lemma.lower()
     if lemma != data.word:
         existing = await repo.get_by_word(
-            user_id=user_id, word=lemma, word_lang=data.word_lang
+            user_id=user_id, word=lemma, word_lang=word_lang
         )
         if existing is not None:
             raise WordAlreadyExists(word=VocabularyRead.model_validate(existing))
@@ -92,12 +109,14 @@ async def add_word(
     word = await repo.add(
         user_id=user_id,
         data=data.model_copy(update={"word": lemma}),
+        word_lang=word_lang,
+        translation_lang=translation_lang,
         translation=result.translation,
     )
     if word is None:
         # Те саме слово щойно додали паралельним запитом.
         existing = await repo.get_by_word(
-            user_id=user_id, word=lemma, word_lang=data.word_lang
+            user_id=user_id, word=lemma, word_lang=word_lang
         )
         raise WordAlreadyExists(word=VocabularyRead.model_validate(existing))
 
@@ -120,7 +139,7 @@ async def list_words(
     db: AsyncSession,
     *,
     user_id: int,
-    word_lang: str | None,
+    word_lang: str,
     is_active: bool | None,
     limit: int,
     offset: int,
@@ -146,9 +165,10 @@ async def get_cards(
 
 
 async def get_training_words(
-    db: AsyncSession, *, user_id: int, mode: VocabMode, word_lang: str = "en"
+    db: AsyncSession, *, user_id: int, mode: VocabMode, word_lang: str
 ) -> list[VocabularyRead]:
     """Слова, які Ельза тренує в кімнаті: auto = найслабші, manual = активні, off = жодних.
+    Лише слова мови word_lang (мова, яку користувач зараз вивчає).
 
     Скільки слів: VOCAB_TRAINING_WORDS у .env.
     """

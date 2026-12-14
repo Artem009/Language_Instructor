@@ -15,20 +15,16 @@ export type VocabularyWord = {
   created_at: string
 }
 
-// Слово зі словника або null, якщо його там немає.
-export function lookupWord(word: string, wordLang = 'en') {
-  const q = new URLSearchParams({ word, word_lang: wordLang })
+// Слово зі словника або null, якщо його там немає. Мову (ту, що вивчаєш) сервер бере з профілю.
+export function lookupWord(word: string) {
+  const q = new URLSearchParams({ word })
   return apiGet<VocabularyWord | null>(`/vocabulary/lookup?${q}`)
 }
 
 // Додає слово: AI дає базову форму і переклад. 409 = вже є (слово в detail.word).
-export function addWord(word: string, context: string | null, wordLang = 'en', translationLang = 'uk') {
-  return apiPost<VocabularyWord>('/vocabulary', {
-    word,
-    context,
-    word_lang: wordLang,
-    translation_lang: translationLang,
-  })
+// Мову слова і мову перекладу сервер бере з профілю.
+export function addWord(word: string, context: string | null) {
+  return apiPost<VocabularyWord>('/vocabulary', { word, context })
 }
 
 // Слово, яке вже є в словнику, з відповіді 409.
@@ -38,9 +34,17 @@ export function existingWord(err: unknown): VocabularyWord | null {
   return detail?.word ?? null
 }
 
+// 422 при додаванні: AI визначив, що слово не з мови, яку вивчаєш (нічого не збережено).
+export function isNotTargetLanguage(err: unknown): boolean {
+  if (!(err instanceof ApiError) || err.status !== 422) return false
+  const detail = err.detail as { code?: string } | null
+  return detail?.code === 'not_target_language'
+}
+
 export function vocabularyErrorText(err: unknown): string {
   if (err instanceof NetworkError) return 'Немає зв’язку із сервером'
   if (err instanceof ApiError) {
+    if (isNotTargetLanguage(err)) return 'Це слово не з мови, яку ви вивчаєте'
     if (err.status === 503) return 'Переклад не налаштований на сервері'
     if (err.status === 502) return 'Не вдалося перекласти, спробуйте ще раз'
   }
@@ -68,9 +72,9 @@ export const CARDS_PAGE = 20
 // Скільки максимум рахуємо для лічильника «Картки (N)»; більше показуємо як «99+».
 export const CARDS_COUNT_MAX = 100
 
-// Слова, яким настав час повторення, спершу найстаріші.
-export function getCards(limit = CARDS_PAGE, wordLang = 'en') {
-  const q = new URLSearchParams({ limit: String(limit), word_lang: wordLang })
+// Слова мови, яку вивчаєш, яким настав час повторення, спершу найстаріші.
+export function getCards(limit = CARDS_PAGE) {
+  const q = new URLSearchParams({ limit: String(limit) })
   return apiGet<VocabularyWord[]>(`/vocabulary/cards?${q}`)
 }
 

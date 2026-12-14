@@ -46,7 +46,8 @@ async def generate_reply(
 async def translate_word(
     *, word: str, word_lang: str, translation_lang: str, context: str | None
 ) -> WordTranslation:
-    """Базова форма слова і переклад з урахуванням речення, де воно трапилось."""
+    """Базова форма слова і переклад з урахуванням речення, де воно трапилось.
+    Якщо слово не з мови word_lang, повертає is_word_lang=False з порожніми lemma і translation."""
     # ========================== TRANSLATE WORD ==========================
 
     # ===================== CHECK API KEY =====================
@@ -74,8 +75,10 @@ async def translate_word(
         raise AIRequestFailed(str(exc)) from exc
 
     # ===================== VALIDATE RESULT =====================
+    if result is not None and not result.is_word_lang:
+        return WordTranslation(is_word_lang=False)
     lemma = result.lemma.strip() if result else ""
     translation = result.translation.strip() if result else ""
     if not lemma or not translation:
         raise AIRequestFailed("Model returned an empty lemma or translation")
-    return WordTranslation(lemma=lemma, translation=translation)
+    return WordTranslation(is_word_lang=True, lemma=lemma, translation=translation)
