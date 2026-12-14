@@ -10,8 +10,11 @@ PERSONAS_DIR = Path(__file__).resolve().parent / "personas"
 _PERSONA_NAME = re.compile(r"^[a-z0-9_-]+$")
 
 
-# Плейсхолдер у тексті персони, замість якого підставляється ім'я користувача з профілю.
+# Плейсхолдери в тексті персони; значення беруться з профілю користувача.
 USER_NAME_PLACEHOLDER = "{user_name}"
+TARGET_LANGUAGE_PLACEHOLDER = "{target_language}"  # мова, яку вивчає (англійська назва з languages)
+NATIVE_LANGUAGE_PLACEHOLDER = "{native_language}"  # рідна мова (англійська назва з languages)
+LEVEL_PLACEHOLDER = "{level}"  # рівень CEFR: A1...C2
 
 
 class PersonaNotFound(Exception):
@@ -43,10 +46,20 @@ def get_system_prompt() -> str | None:
     return text or None
 
 
-def build_system_prompt(*, user_name: str) -> str | None:
-    """Системний промпт для конкретного користувача: {user_name} у персоні -> ім'я з профілю."""
+def build_system_prompt(
+    *, user_name: str, target_language: str, native_language: str, level: str
+) -> str | None:
+    """Системний промпт для конкретного користувача: плейсхолдери персони -> дані профілю.
+    Мови передаються назвами англійською ("English", "Ukrainian"), бо персона англійською."""
     prompt = get_system_prompt()
-    return prompt.replace(USER_NAME_PLACEHOLDER, user_name) if prompt else None
+    if not prompt:
+        return None
+    return (
+        prompt.replace(USER_NAME_PLACEHOLDER, user_name)
+        .replace(TARGET_LANGUAGE_PLACEHOLDER, target_language)
+        .replace(NATIVE_LANGUAGE_PLACEHOLDER, native_language)
+        .replace(LEVEL_PLACEHOLDER, level)
+    )
 
 
 # Блок до промпту персони: слова зі словника, які співрозмовник тренує в розмові.

@@ -12,6 +12,7 @@ from app.modules.messages.schemas import (
     MessageUpdate,
     SortOrder,
 )
+from app.modules.languages.service import get_language
 from app.modules.room_members.service import is_member
 from app.modules.rooms.service import get_room
 from app.modules.users.service import get_user
@@ -34,6 +35,10 @@ class MessageNotFound(Exception):
 
 class NothingToReply(Exception):
     """Останнє повідомлення кімнати не від користувача: відповідати AI нема на що (назовні це 409)."""
+
+
+class UserNotFound(Exception):
+    """Користувача, для якого генерується відповідь, немає в базі (не має статися: запит авторизований)."""
 
 
 class AIReplyFailed(Exception):
@@ -83,10 +88,24 @@ async def generate_assistant_reply(
     # ===================== LOAD FULL ROOM HISTORY =====================
     history = await repo.get_all_by_room_id(room_id=room_id)
 
-    # ===================== BUILD SYSTEM PROMPT FOR USER =====================
+    # ===================== LOAD USER PROFILE =====================
     user = await get_user(db, user_id=user_id)
-    user_name = user.name if user else "friend"
-    system = build_system_prompt(user_name=user_name)
+    if user is None:
+        raise UserNotFound
+
+    # ===================== RESOLVE LANGUAGE NAMES =====================
+    # У промпт ідуть англійські назви мов з таблиці languages (персона англійською).
+    target = await get_language(db, code=user.target_language)
+    native = await get_language(db, code=user.native_language)
+
+    # ===================== BUILD SYSTEM PROMPT FOR USER =====================
+    user_name = user.name
+    system = build_system_prompt(
+        user_name=user_name,
+        target_language=target.name_en,
+        native_language=native.name_en,
+        level=user.level,
+    )
 
     # ===================== ADD WORDS TO PRACTISE (ROOM VOCAB MODE) =====================
     room = await get_room(db, room_id=room_id, user_id=user_id)
