@@ -14,6 +14,8 @@ async def voice_message(
     *,
     room_id: int,
     user_id: int,
+    target_language: str,
+    native_language: str,
     audio: bytes,
     mime: str,
     duration_seconds: float | None = None,
@@ -32,6 +34,8 @@ async def voice_message(
         {
             "room_id": room_id,
             "user_id": user_id,
+            "target_language": target_language,
+            "native_language": native_language,
             "audio": audio,
             "mime": mime,
             "duration_seconds": duration_seconds,

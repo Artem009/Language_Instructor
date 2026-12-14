@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed
+from app.modules.languages.service import get_language
 from app.modules.messages.schemas import MessageCreate, MessageRead
 from app.modules.messages.service import (
     AIReplyFailed,
@@ -44,6 +45,9 @@ class VoiceState(TypedDict, total=False):
     # Вхід
     room_id: int
     user_id: int
+    # Коди мов користувача (з профілю): для підказки STT
+    target_language: str
+    native_language: str
     audio: bytes
     mime: str
     duration_seconds: float | None
@@ -68,11 +72,17 @@ async def check_member(state: VoiceState, config: RunnableConfig) -> VoiceState:
     return {}
 
 
-async def transcribe(state: VoiceState) -> VoiceState:
-    """Аудіо -> текст через сервіс STT (помилки STT летять далі)."""
+async def transcribe(state: VoiceState, config: RunnableConfig) -> VoiceState:
+    """Аудіо -> текст через сервіс STT (помилки STT летять далі).
+    У підказку STT ідуть англійські назви мов користувача з таблиці languages."""
+    db = _db(config)
+    target = await get_language(db, code=state["target_language"])
+    native = await get_language(db, code=state["native_language"])
     text = await transcribe_audio(
         audio=state["audio"],
         mime=state["mime"],
+        target_language=target.name_en,
+        native_language=native.name_en,
         duration_seconds=state.get("duration_seconds"),
     )
     return {"transcript": text.strip()}

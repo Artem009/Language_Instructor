@@ -65,10 +65,11 @@ class Settings(BaseSettings):
     stt_model: str = "gpt-4o-transcribe"
     stt_language: str = ""  # ISO-639-1, підказка моделі; порожній рядок = автовизначення
     # Текстова підказка для розпізнавання (параметр prompt): які мови очікувати, імена тощо.
-    # Масиву мов OpenAI не приймає, тож так зменшуємо плутанину з російською. Порожньо = без підказки.
+    # Масиву мов OpenAI не приймає, тож мови користувача називаємо тут. Шаблон: {target_language}
+    # і {native_language} замінюються англійськими назвами мов з профілю. Порожньо = без підказки.
     stt_prompt: str = (
         "A casual conversation between a user and their friend Elsa. "
-        "The speaker talks in English or Ukrainian, never Russian."
+        "The speaker talks in {target_language} or {native_language}."
     )
     # Синтез мовлення (text-to-speech) через Google Gemini.
     # Ключ Google AI Studio: порожній дозволено; без нього відповідь прийде лише текстом.

@@ -24,7 +24,8 @@ def normalize_mime(mime: str) -> str:
 
 
 class SttRepository:
-    """Єдине місце, яке звертається до OpenAI Speech-to-Text (модель STT_MODEL, мова STT_LANGUAGE, підказка STT_PROMPT).
+    """Єдине місце, яке звертається до OpenAI Speech-to-Text (модель STT_MODEL, мова STT_LANGUAGE).
+    Підказку (prompt) готує сервіс із шаблону STT_PROMPT.
 
     Валідацію (ключ, розмір, формат) і обробку помилок API (openai.APIError) робить сервіс.
     """
@@ -32,16 +33,17 @@ class SttRepository:
     def __init__(self, client: AsyncOpenAI | None = None) -> None:
         self.client = client or get_openai_client()
 
-    async def transcribe(self, *, audio: bytes, mime: str) -> str:
-        """Розпізнає мовлення з аудіо й повертає текст (без пробілів по краях)."""
+    async def transcribe(self, *, audio: bytes, mime: str, prompt: str | None) -> str:
+        """Розпізнає мовлення з аудіо й повертає текст (без пробілів по краях).
+        prompt: підказка моделі (мови, імена); None або порожньо = без підказки."""
         base_mime = normalize_mime(mime)
         filename = f"audio.{AUDIO_EXTENSIONS.get(base_mime, 'webm')}"
 
         params = {}
         if settings.stt_language:
             params["language"] = settings.stt_language
-        if settings.stt_prompt:
-            params["prompt"] = settings.stt_prompt
+        if prompt:
+            params["prompt"] = prompt
 
         text = await self.client.audio.transcriptions.create(
             model=settings.stt_model,
