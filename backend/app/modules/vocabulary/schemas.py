@@ -13,12 +13,10 @@ def _not_empty(v: str, field: str) -> str:
 
 
 class VocabularyCreate(BaseModel):
-    """Що надсилає попап при «Додати». Переклад генерує AI (крок 3)."""
+    """Що надсилає попап при «Додати». Переклад генерує AI.
+    Мови не передаються: слово мовою, яку користувач вивчає, переклад його рідною (з профілю)."""
 
     word: str = Field(min_length=1, max_length=100)
-    # Коди мов ISO 639-1: en, de, uk...
-    word_lang: str = Field(default="en", min_length=2, max_length=8)
-    translation_lang: str = Field(default="uk", min_length=2, max_length=8)
     # Речення з чату, де трапилось слово
     context: str | None = Field(default=None, max_length=2000)
 
@@ -27,12 +25,6 @@ class VocabularyCreate(BaseModel):
     def normalize_word(cls, v: str) -> str:
         # У словнику слово зберігаємо в нижньому регістрі
         return _not_empty(v, "word").lower()
-
-    # mode="before": спершу чистимо, потім перевіряємо довжину
-    @field_validator("word_lang", "translation_lang", mode="before")
-    @classmethod
-    def normalize_lang(cls, v: object) -> object:
-        return v.strip().lower() if isinstance(v, str) else v
 
 
 class VocabularyUpdate(BaseModel):

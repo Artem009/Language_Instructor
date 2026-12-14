@@ -109,7 +109,9 @@ async def generate_assistant_reply(
 
     # ===================== ADD WORDS TO PRACTISE (ROOM VOCAB MODE) =====================
     room = await get_room(db, room_id=room_id, user_id=user_id)
-    words = await get_training_words(db, user_id=user_id, mode=room.vocab_mode)
+    words = await get_training_words(
+        db, user_id=user_id, mode=room.vocab_mode, word_lang=user.target_language
+    )
     training = build_vocab_training_prompt(
         user_name=user_name, words=[(w.word, w.translation) for w in words]
     )

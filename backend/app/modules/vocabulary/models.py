@@ -58,10 +58,10 @@ class Vocabulary(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     # Слово мовою word_lang (базова форма, у нижньому регістрі)
     word: Mapped[str] = mapped_column(String(100))
-    # Мова слова, яке вчимо (ISO 639-1: en, de, fr, es...)
-    word_lang: Mapped[str] = mapped_column(String(8), server_default="en")
-    # Мова перекладу, рідна мова користувача (ISO 639-1: uk, fr...)
-    translation_lang: Mapped[str] = mapped_column(String(8), server_default="uk")
+    # Мова слова = мова, яку користувач вивчав, коли додав слово (код ISO 639-1 з languages)
+    word_lang: Mapped[str] = mapped_column(String(8))
+    # Мова перекладу = рідна мова користувача на момент додавання (код з languages)
+    translation_lang: Mapped[str] = mapped_column(String(8))
     # Переклад мовою translation_lang; генерує AI перед додаванням.
     # Без перекладу слово не зберігаємо (інакше порожній зворот картки).
     translation: Mapped[str] = mapped_column(Text)

@@ -20,13 +20,25 @@ class VocabularyRepository:
         self.db = db
 
     async def add(
-        self, *, user_id: int, data: VocabularyCreate, translation: str
+        self,
+        *,
+        user_id: int,
+        data: VocabularyCreate,
+        word_lang: str,
+        translation_lang: str,
+        translation: str,
     ) -> Vocabulary | None:
         """Додає слово (без commit). Повертає None, якщо таке слово цієї мови
         вже є в словнику користувача (повтор не дає помилки)."""
         return await self.db.scalar(
             insert(Vocabulary)
-            .values(user_id=user_id, translation=translation, **data.model_dump())
+            .values(
+                user_id=user_id,
+                word_lang=word_lang,
+                translation_lang=translation_lang,
+                translation=translation,
+                **data.model_dump(),
+            )
             .on_conflict_do_nothing(constraint="uq_vocabulary_user_id_word_word_lang")
             .returning(Vocabulary)
         )
@@ -54,15 +66,15 @@ class VocabularyRepository:
         self,
         *,
         user_id: int,
-        word_lang: str | None,
+        word_lang: str,
         is_active: bool | None,
         limit: int,
         offset: int,
     ) -> list[Vocabulary]:
-        """Сторінка словника, від нових слів до старих. None у фільтрі = без фільтра."""
-        query = select(Vocabulary).where(Vocabulary.user_id == user_id)
-        if word_lang is not None:
-            query = query.where(Vocabulary.word_lang == word_lang)
+        """Сторінка словника однієї мови, від нових слів до старих. is_active None = без фільтра."""
+        query = select(Vocabulary).where(
+            Vocabulary.user_id == user_id, Vocabulary.word_lang == word_lang
+        )
         if is_active is not None:
             query = query.where(Vocabulary.is_active == is_active)
         result = await self.db.scalars(
