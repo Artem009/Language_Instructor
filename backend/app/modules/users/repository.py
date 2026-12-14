@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.users.models import User
@@ -41,3 +41,10 @@ class UserRepository:
         self.db.add(user)
         await self.db.flush()
         return user
+
+    async def update(self, *, user_id: int, changes: dict[str, object]) -> None:
+        """Змінює передані колонки користувача (без commit)."""
+        if changes:
+            await self.db.execute(
+                update(User).where(User.id == user_id).values(**changes)
+            )

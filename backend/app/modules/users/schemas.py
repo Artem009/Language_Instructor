@@ -33,6 +33,19 @@ class UserRead(BaseModel):
     level: CefrLevel
 
 
+class UserUpdate(BaseModel):
+    """Зміна профілю: лише передані поля. Коди мов перевіряє сервіс (є в languages і доступні для ролі)."""
+
+    target_language: str | None = Field(default=None, min_length=2, max_length=8)
+    native_language: str | None = Field(default=None, min_length=2, max_length=8)
+    level: CefrLevel | None = None
+
+    @field_validator("target_language", "native_language", mode="before")
+    @classmethod
+    def normalize_lang(cls, v: object) -> object:
+        return v.strip().lower() if isinstance(v, str) else v
+
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)

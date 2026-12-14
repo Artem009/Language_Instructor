@@ -8,7 +8,14 @@ from app.modules.sessions import service as sessions_service
 from app.modules.sessions.dependencies import get_current_session, get_current_user
 from app.modules.sessions.schemas import CurrentSession
 from app.modules.users import service
-from app.modules.users.schemas import RegisterResponse, TokenResponse, UserLogin, UserRead, UserRegister
+from app.modules.users.schemas import (
+    RegisterResponse,
+    TokenResponse,
+    UserLogin,
+    UserRead,
+    UserRegister,
+    UserUpdate,
+)
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -45,6 +52,28 @@ async def login(
 @router.get("/me", response_model=UserRead)
 async def get_me(user: UserRead = Depends(get_current_user)):
     return user
+
+
+@router.patch("/me", response_model=UserRead)
+async def update_me(
+    data: UserUpdate,
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+):
+    """Зміна мови, яку вивчаєш, рідної мови і рівня (лише передані поля)."""
+    try:
+        return await service.update_profile(db, redis=redis, user=user, data=data)
+    except service.LanguageNotAvailable as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {"message": "Language is not available", "field": exc.field, "code": exc.code},
+        )
+    except service.SameTargetAndNative:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Target and native languages must differ",
+        )
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

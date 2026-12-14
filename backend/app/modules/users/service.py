@@ -15,7 +15,8 @@ from app.modules.sessions.service import create_session
 from app.modules.users.models import User
 from app.modules.users.redis_repository import UserRedisRepository
 from app.modules.users.repository import UserRepository
-from app.modules.users.schemas import UserLogin, UserRead, UserRegister
+from app.modules.languages import service as languages_service
+from app.modules.users.schemas import UserLogin, UserRead, UserRegister, UserUpdate
 
 
 class EmailAlreadyRegistered(Exception):
@@ -24,6 +25,19 @@ class EmailAlreadyRegistered(Exception):
 
 class InvalidCredentials(Exception):
     pass
+
+
+class LanguageNotAvailable(Exception):
+    """Мови немає в таблиці languages або її не можна обрати в цій ролі."""
+
+    def __init__(self, *, field: str, code: str) -> None:
+        super().__init__(f"{field}: language {code!r} is not available")
+        self.field = field
+        self.code = code
+
+
+class SameTargetAndNative(Exception):
+    """Мова, яку вивчаєш, збігається з рідною."""
 
 
 async def register_user(
@@ -111,3 +125,52 @@ async def start_session(db: AsyncSession, *, redis: Redis, user: UserRead) -> st
 async def get_user(db: AsyncSession, *, user_id: int) -> UserRead | None:
     """Користувач без пароля або None, якщо такого немає."""
     return await UserRepository(db).get_by_id(user_id=user_id)
+
+
+async def update_profile(
+    db: AsyncSession, *, redis: Redis, user: UserRead, data: UserUpdate
+) -> UserRead:
+    """Змінює мови й рівень користувача. Нову мову перевіряємо за таблицею languages
+    (існує і дозволена для ролі); поточне значення приймаємо завжди, навіть якщо мова
+    прихована (напр. задана вручну в БД)."""
+    # ========================== UPDATE PROFILE ==========================
+
+    # ===================== COLLECT CHANGED FIELDS =====================
+    changes = {
+        field: value
+        for field, value in data.model_dump(exclude_unset=True, exclude_none=True).items()
+        if value != getattr(user, field)
+    }
+    if not changes:
+        return user
+
+    # ===================== VALIDATE TARGET LANGUAGE =====================
+    if "target_language" in changes:
+        code = changes["target_language"]
+        language = await languages_service.get_language(db, code=code)
+        if language is None or not language.can_target:
+            raise LanguageNotAvailable(field="target_language", code=code)
+
+    # ===================== VALIDATE NATIVE LANGUAGE =====================
+    if "native_language" in changes:
+        code = changes["native_language"]
+        language = await languages_service.get_language(db, code=code)
+        if language is None or not language.can_native:
+            raise LanguageNotAvailable(field="native_language", code=code)
+
+    # ===================== CHECK TARGET DIFFERS FROM NATIVE =====================
+    target = changes.get("target_language", user.target_language)
+    native = changes.get("native_language", user.native_language)
+    if target == native:
+        raise SameTargetAndNative
+
+    # ===================== SAVE CHANGES =====================
+    await UserRepository(db).update(user_id=user.id, changes=changes)
+    await db.commit()
+
+    # ===================== DROP USER CACHE =====================
+    # Наступний запит перечитає користувача з Postgres і закешує нову версію.
+    await UserRedisRepository(redis).delete(user_id=user.id)
+
+    # ===================== RETURN UPDATED USER =====================
+    return user.model_copy(update=changes)
