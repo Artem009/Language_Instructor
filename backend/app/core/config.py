@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.modules.users.enums import CefrLevel
+
 # .env лежить у корені репозиторію (поруч з docker-compose.yml)
 ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 
@@ -23,6 +25,13 @@ class Settings(BaseSettings):
     ai_persona: str = "friend"
     # Модель для перекладу слів у словник (коротка структурована відповідь).
     translation_model: str = "claude-haiku-5-5"
+
+    # ===================== МОВИ НОВОГО КОРИСТУВАЧА =====================
+    # Що отримує користувач при реєстрації (далі змінює в профілі).
+    # Коди мають бути в таблиці languages, інакше реєстрація впаде.
+    default_target_language: str = "en"
+    default_native_language: str = "uk"
+    default_level: CefrLevel = CefrLevel.B1
 
     # ===================== FSRS: повторення слів у картках =====================
     # Бажана ймовірність згадати слово в день повторення (0.9 = 90%). Вище = частіші повторення.

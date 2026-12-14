@@ -15,10 +15,17 @@ class UserRepository:
         """Користувач без пароля: пароль навіть не вибирається з БД."""
         row = (
             await self.db.execute(
-                select(User.id, User.name, User.email).where(User.id == user_id)
+                select(
+                    User.id,
+                    User.name,
+                    User.email,
+                    User.target_language,
+                    User.native_language,
+                    User.level,
+                ).where(User.id == user_id)
             )
         ).one_or_none()
-        return UserRead(id=row.id, name=row.name, email=row.email) if row else None
+        return UserRead.model_validate(row) if row else None
 
     async def get_password_by_email(self, *, email: str) -> UserCredentials | None:
         """Лише id і хеш пароля (id потрібен, щоб після логіну створити сесію)."""

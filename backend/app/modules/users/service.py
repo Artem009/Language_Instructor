@@ -2,6 +2,7 @@ from redis.asyncio import Redis
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.security import (
     DUMMY_PASSWORD_HASH,
     create_access_token,
@@ -32,22 +33,30 @@ async def register_user(
     Повертає користувача без пароля і JWT, як після логіну."""
     # ========================== REGISTER ==========================
 
-    # ===================== SAVE USER WITH HASHED PASSWORD =====================
+    # ===================== SAVE USER WITH HASHED PASSWORD AND DEFAULT LANGUAGES =====================
+    # Мови й рівень за замовчуванням беруться з .env; користувач змінить їх у профілі.
     try:
         user = await UserRepository(db).add(
             user=User(
                 name=data.name,
                 email=data.email,
                 password=hash_password(data.password),
+                target_language=settings.default_target_language,
+                native_language=settings.default_native_language,
+                level=settings.default_level,
             )
         )
         await db.commit()
-    except IntegrityError as exc:  # унікальний індекс на email
+    except IntegrityError as exc:
         await db.rollback()
-        raise EmailAlreadyRegistered from exc
+        # 23505 = порушення унікальності (email). Інше (напр. мови з .env немає
+        # в таблиці languages) не ховаємо під "email зайнятий".
+        if getattr(exc.orig, "sqlstate", None) == "23505":
+            raise EmailAlreadyRegistered from exc
+        raise
 
     # ===================== START SESSION (AUTO LOGIN) =====================
-    user_read = UserRead(id=user.id, name=user.name, email=user.email)
+    user_read = UserRead.model_validate(user)
     token = await start_session(db, redis=redis, user=user_read)
 
     # ===================== RETURN USER AND JWT =====================
