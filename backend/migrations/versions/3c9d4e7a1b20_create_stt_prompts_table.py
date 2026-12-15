@@ -57,6 +57,10 @@ def upgrade() -> None:
          'prompt': 'The user speaks Russian and English. '
                    'This is Russian, not Ukrainian. '
                    'Привет, как дела? Hi, how are you doing today?'},
+        {'target_language': 'uk', 'native_language': 'en',
+         'prompt': 'The user speaks Ukrainian and English. '
+                   'This is Ukrainian, not Russian. '
+                   'Привіт, як справи? Hi, how are you doing today?'},
     ])
 
 
