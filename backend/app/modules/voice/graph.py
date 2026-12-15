@@ -16,7 +16,6 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed
-from app.modules.languages.service import get_language
 from app.modules.messages.schemas import MessageCreate, MessageRead
 from app.modules.messages.service import (
     AIReplyFailed,
@@ -26,6 +25,7 @@ from app.modules.messages.service import (
 )
 from app.modules.room_members.service import is_member
 from app.modules.stt.service import transcribe_audio
+from app.modules.stt_prompts.service import get_stt_prompt
 from app.modules.tts.service import (
     TtsKeyNotConfigured,
     TtsRequestFailed,
@@ -74,15 +74,17 @@ async def check_member(state: VoiceState, config: RunnableConfig) -> VoiceState:
 
 async def transcribe(state: VoiceState, config: RunnableConfig) -> VoiceState:
     """Аудіо -> текст через сервіс STT (помилки STT летять далі).
-    У підказку STT ідуть англійські назви мов користувача з таблиці languages."""
-    db = _db(config)
-    target = await get_language(db, code=state["target_language"])
-    native = await get_language(db, code=state["native_language"])
+    Підказка STT береться з таблиці stt_prompts за парою мов користувача;
+    якщо для пари її немає, підказка не надсилається."""
+    prompt = await get_stt_prompt(
+        _db(config),
+        target_language=state["target_language"],
+        native_language=state["native_language"],
+    )
     text = await transcribe_audio(
         audio=state["audio"],
         mime=state["mime"],
-        target_language=target.name_en,
-        native_language=native.name_en,
+        prompt=prompt,
         duration_seconds=state.get("duration_seconds"),
     )
     return {"transcript": text.strip()}

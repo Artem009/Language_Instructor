@@ -6,5 +6,6 @@ from app.modules.messages.models import Message  # noqa: F401
 from app.modules.room_members.models import RoomMember  # noqa: F401
 from app.modules.rooms.models import Room  # noqa: F401
 from app.modules.sessions.models import Session  # noqa: F401
+from app.modules.stt_prompts.models import SttPrompt  # noqa: F401
 from app.modules.users.models import User  # noqa: F401
 from app.modules.vocabulary.models import Vocabulary, VocabularyReview  # noqa: F401

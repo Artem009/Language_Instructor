@@ -25,7 +25,7 @@ def normalize_mime(mime: str) -> str:
 
 class SttRepository:
     """Єдине місце, яке звертається до OpenAI Speech-to-Text (модель STT_MODEL, мова STT_LANGUAGE).
-    Підказку (prompt) готує сервіс із шаблону STT_PROMPT.
+    Підказку (prompt) передає сервіс: її текст береться з таблиці stt_prompts за парою мов користувача.
 
     Валідацію (ключ, розмір, формат) і обробку помилок API (openai.APIError) робить сервіс.
     """
