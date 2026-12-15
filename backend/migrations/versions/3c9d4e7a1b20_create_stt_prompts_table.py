@@ -35,32 +35,25 @@ def upgrade() -> None:
         "VALUES ('ru', 'Russian', 'Русский', false, false) "
         "ON CONFLICT (code) DO NOTHING"
     )
-    # Текст рідною мовою користувача: якими мовами говорить, з якою схожою не плутати,
-    # і коротка фраза мовою навчання (для OpenAI це попередній текст, а не інструкція).
+    # Текст рідною мовою користувача: якими мовами говорить і з якою схожою не плутати.
     # Інші пари додаються вручну в БД (INSERT INTO stt_prompts ...).
     op.bulk_insert(stt_prompts, [
         {'target_language': 'en', 'native_language': 'uk',
          'prompt': 'Користувач говорить англійською та українською мовами. '
-                   'Це українська, а не російська. '
-                   'Hi, how are you doing today? Привіт, як справи?'},
+                   'Це українська, а не російська.'},
         {'target_language': 'en', 'native_language': 'ru',
          'prompt': 'Пользователь говорит на английском и русском языках. '
-                   'Это русский, а не украинский. '
-                   'Hi, how are you doing today? Привет, как дела?'},
+                   'Это русский, а не украинский.'},
         {'target_language': 'uk', 'native_language': 'ru',
-         'prompt': 'Пользователь говорит на украинском и русском языках, это два разных языка. '
-                   'Привіт, як справи? Привет, как дела?'},
+         'prompt': 'Пользователь говорит на украинском и русском языках, это два разных языка.'},
         {'target_language': 'ru', 'native_language': 'uk',
-         'prompt': 'Користувач говорить російською та українською мовами, це дві різні мови. '
-                   'Привет, как дела? Привіт, як справи?'},
+         'prompt': 'Користувач говорить російською та українською мовами, це дві різні мови.'},
         {'target_language': 'ru', 'native_language': 'en',
          'prompt': 'The user speaks Russian and English. '
-                   'This is Russian, not Ukrainian. '
-                   'Привет, как дела? Hi, how are you doing today?'},
+                   'This is Russian, not Ukrainian.'},
         {'target_language': 'uk', 'native_language': 'en',
          'prompt': 'The user speaks Ukrainian and English. '
-                   'This is Ukrainian, not Russian. '
-                   'Привіт, як справи? Hi, how are you doing today?'},
+                   'This is Ukrainian, not Russian.'},
     ])
 
 
