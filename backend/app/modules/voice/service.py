@@ -28,14 +28,15 @@ async def voice_message(
     NotRoomMember, помилки STT (stt.service), TranscriptTooLong, AIReplyFailed
     (повідомлення користувача вже збережене), NoSpeechRecognized.
     Помилка TTS не ламає запит: відповідь повертається з audio = None.
-    hands_free_session_id: репліка з режиму розмови; до і після графа оновлюється
-    last_activity_at сесії (закрита чи чужа сесія ігнорується).
+    hands_free_session_id: репліка з режиму розмови. До графа: активність сесії і
+    денний ліміт хвилин (HandsFreeSessionNotActive, HandsFreeLimitReached; нічого не
+    збережено). Після графа активність оновлюється ще раз.
     """
     # ========================== VOICE MESSAGE ==========================
 
-    # ===================== MARK HANDS-FREE ACTIVITY (USER SPOKE) =====================
+    # ===================== MARK HANDS-FREE ACTIVITY AND CHECK MINUTES LIMIT =====================
     if hands_free_session_id is not None:
-        await hands_free_service.touch_session(
+        await hands_free_service.register_activity(
             db, user_id=user_id, room_id=room_id, session_id=hands_free_session_id
         )
 

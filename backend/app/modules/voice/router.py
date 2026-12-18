@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.modules.hands_free.router import hands_free_limit_error
+from app.modules.hands_free.service import HandsFreeLimitReached, HandsFreeSessionNotActive
 from app.modules.messages.router import ai_reply_failed_error, messages_limit_error
 from app.modules.messages.service import AIReplyFailed, NotRoomMember
 from app.modules.sessions.dependencies import get_current_session, get_current_user
@@ -52,6 +54,9 @@ async def voice_message(
     - 404 кімнати немає або користувач не учасник;
     - 429 денний ліміт повідомлень плану вичерпано (лише кнопка мікрофона, без
       hands_free_session_id; перевіряється до STT, нічого не збережено);
+    - 409 hands_free_session_id не відкрита сесія цього користувача в цій кімнаті;
+    - 429 денний ліміт хвилин режиму розмови вичерпано (з hands_free_session_id;
+      сесія закривається, нічого не збережено);
     - 413 файл більший за VOICE_MAX_AUDIO_MB;
     - 415 невідомий формат аудіо;
     - 422 порожній файл, запис довший за VOICE_MAX_DURATION_SECONDS, тиша (нічого не розпізнано)
@@ -81,6 +86,10 @@ async def voice_message(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Room not found")
     except DailyMessagesLimitReached as exc:
         raise messages_limit_error(exc)
+    except HandsFreeSessionNotActive:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Hands-free session is not active")
+    except HandsFreeLimitReached as exc:
+        raise hands_free_limit_error(exc)
     except AudioTooLarge:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Audio file is too large")
     except UnsupportedAudioFormat:

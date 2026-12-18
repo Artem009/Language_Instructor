@@ -17,6 +17,23 @@ class HandsFreeSessionNotFound(Exception):
     """Сесії немає або вона чужа."""
 
 
+class HandsFreeSessionNotActive(Exception):
+    """Сесії немає, вона чужа, з іншої кімнати або вже закрита."""
+
+
+class HandsFreeLimitReached(Exception):
+    """Денний ліміт хвилин режиму розмови вичерпано."""
+
+    def __init__(self, *, limit_seconds: int, used_seconds_today: int) -> None:
+        super().__init__(f"hands-free limit {limit_seconds}s reached")
+        self.limit_seconds = limit_seconds
+        self.used_seconds_today = used_seconds_today
+
+
+def _is_exhausted(usage: HandsFreeUsage) -> bool:
+    return usage.limit_seconds is not None and usage.used_seconds_today >= usage.limit_seconds
+
+
 async def get_usage(db: AsyncSession, *, user_id: int) -> HandsFreeUsage:
     """Секунди в режимі розмови за сьогодні (UTC) і денний ліміт плану в секундах."""
     # ========================== HANDS-FREE USAGE ==========================
@@ -40,16 +57,25 @@ async def get_usage(db: AsyncSession, *, user_id: int) -> HandsFreeUsage:
 
 async def start_session(db: AsyncSession, *, user_id: int, room_id: int) -> HandsFreeStarted:
     """Починає сесію режиму розмови в кімнаті. Незакриті попередні сесії
-    закриваються на їхній останній активності. Ліміт поки не перевіряється."""
+    закриваються на їхній останній активності. Денний ліміт уже вичерпано ->
+    HandsFreeLimitReached (сесія не створюється)."""
     # ========================== START HANDS-FREE ==========================
 
     # ===================== CHECK ROOM MEMBERSHIP =====================
     if not await room_members_service.is_member(db, room_id=room_id, user_id=user_id):
         raise HandsFreeRoomNotFound
 
-    # ===================== CLOSE ABANDONED SESSIONS AND OPEN NEW ONE =====================
+    # ===================== CLOSE ABANDONED SESSIONS =====================
     repository = HandsFreeSessionRepository(db)
     await repository.close_open(user_id=user_id)
+    await db.commit()
+
+    # ===================== CHECK DAILY LIMIT =====================
+    usage = await get_usage(db, user_id=user_id)
+    if _is_exhausted(usage):
+        raise HandsFreeLimitReached(**usage.model_dump())
+
+    # ===================== OPEN NEW SESSION =====================
     session = await repository.add(user_id=user_id, room_id=room_id)
     await db.commit()
 
@@ -69,6 +95,32 @@ async def stop_session(db: AsyncSession, *, user_id: int, session_id: int) -> Ha
 
     # ===================== RETURN TODAY'S USAGE =====================
     return await get_usage(db, user_id=user_id)
+
+
+async def register_activity(
+    db: AsyncSession, *, user_id: int, room_id: int, session_id: int
+) -> None:
+    """Репліка в режимі розмови (до платних кроків STT/AI): last_activity_at = зараз
+    і перевірка денного ліміту з урахуванням поточної сесії до цієї миті.
+    Сесія не відкрита / чужа / з іншої кімнати -> HandsFreeSessionNotActive.
+    Ліміт вичерпано -> сесія закривається (ended_at = зараз), HandsFreeLimitReached."""
+    # ========================== REGISTER HANDS-FREE ACTIVITY ==========================
+
+    # ===================== MARK ACTIVITY =====================
+    repository = HandsFreeSessionRepository(db)
+    if not await repository.touch(session_id=session_id, user_id=user_id, room_id=room_id):
+        raise HandsFreeSessionNotActive
+    await db.commit()
+
+    # ===================== CHECK DAILY LIMIT =====================
+    usage = await get_usage(db, user_id=user_id)
+    if not _is_exhausted(usage):
+        return
+
+    # ===================== LIMIT REACHED: CLOSE SESSION =====================
+    await repository.end(session_id=session_id, user_id=user_id)
+    await db.commit()
+    raise HandsFreeLimitReached(**usage.model_dump())
 
 
 async def touch_session(
