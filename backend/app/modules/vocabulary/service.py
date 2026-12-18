@@ -5,7 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed, translate_word
+from app.modules.plans import service as plans_service
 from app.modules.rooms.models import VocabMode
+from app.modules.users.repository import UserRepository
 from app.modules.vocabulary.models import ReviewRating, Vocabulary, VocabularyState
 from app.modules.vocabulary.repository import VocabularyRepository
 from app.modules.vocabulary.scheduler import get_scheduler
@@ -37,6 +39,25 @@ class WordAlreadyExists(Exception):
 
 class WordNotInTargetLanguage(Exception):
     """AI визначив, що слово не з мови, яку вивчає користувач: нічого не збережено (назовні 422)."""
+
+
+class DictionaryLimitReached(Exception):
+    """У словнику вже стільки слів, скільки дозволяє план: нічого не збережено (назовні 429)."""
+
+    def __init__(self, *, limit: int) -> None:
+        super().__init__(f"dictionary limit {limit} reached")
+        self.limit = limit
+
+
+async def _check_dictionary_limit(db: AsyncSession, *, user_id: int) -> None:
+    """Слів (усіх мов) уже стільки, скільки дозволяє план -> DictionaryLimitReached.
+    NULL у плані = без обмеження."""
+    plan = await plans_service.get_user_plan(db, user_id=user_id)
+    limit = plan.dictionary_words_limit
+    if limit is None:
+        return
+    if await VocabularyRepository(db).count(user_id=user_id) >= limit:
+        raise DictionaryLimitReached(limit=limit)
 
 
 class TranslationFailed(Exception):
@@ -77,6 +98,9 @@ async def add_word(
     if existing is not None:
         raise WordAlreadyExists(word=VocabularyRead.model_validate(existing))
 
+    # ===================== CHECK DICTIONARY LIMIT (BEFORE PAID TRANSLATION) =====================
+    await _check_dictionary_limit(db, user_id=user_id)
+
     # ===================== TRANSLATE WITH AI =====================
     try:
         result = await translate_word(
@@ -105,6 +129,15 @@ async def add_word(
         if existing is not None:
             raise WordAlreadyExists(word=VocabularyRead.model_validate(existing))
 
+    # ===================== LOCK USER AND RECHECK DICTIONARY LIMIT =====================
+    # Одночасні додавання того самого користувача йдуть по черзі, тож ліміт не обійти.
+    await UserRepository(db).lock(user_id=user_id)
+    try:
+        await _check_dictionary_limit(db, user_id=user_id)
+    except DictionaryLimitReached:
+        await db.rollback()
+        raise
+
     # ===================== SAVE WORD =====================
     word = await repo.add(
         user_id=user_id,
@@ -115,6 +148,7 @@ async def add_word(
     )
     if word is None:
         # Те саме слово щойно додали паралельним запитом.
+        await db.rollback()
         existing = await repo.get_by_word(
             user_id=user_id, word=lemma, word_lang=word_lang
         )

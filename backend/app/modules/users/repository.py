@@ -27,6 +27,11 @@ class UserRepository:
         ).one_or_none()
         return UserRead.model_validate(row) if row else None
 
+    async def lock(self, *, user_id: int) -> None:
+        """Блокує рядок користувача до кінця транзакції (SELECT ... FOR UPDATE):
+        одночасні запити того самого користувача, що перевіряють ліміт, ідуть по черзі."""
+        await self.db.execute(select(User.id).where(User.id == user_id).with_for_update())
+
     async def get_password_by_email(self, *, email: str) -> UserCredentials | None:
         """Лише id і хеш пароля (id потрібен, щоб після логіну створити сесію)."""
         row = (

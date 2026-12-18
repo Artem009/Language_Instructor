@@ -19,6 +19,12 @@ class VocabularyRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
+    async def count(self, *, user_id: int) -> int:
+        """Скільки слів у словнику користувача (усіх мов)."""
+        return await self.db.scalar(
+            select(func.count()).select_from(Vocabulary).where(Vocabulary.user_id == user_id)
+        )
+
     async def add(
         self,
         *,
