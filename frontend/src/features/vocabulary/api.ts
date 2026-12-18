@@ -1,4 +1,5 @@
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, NetworkError } from '../../lib/api'
+import { limitReached, limitText } from '../plans/api'
 
 export type VocabularyWord = {
   id: number
@@ -43,6 +44,8 @@ export function isNotTargetLanguage(err: unknown): boolean {
 
 export function vocabularyErrorText(err: unknown): string {
   if (err instanceof NetworkError) return 'Немає зв’язку із сервером'
+  const limit = limitReached(err)
+  if (limit) return limitText(limit)
   if (err instanceof ApiError) {
     if (isNotTargetLanguage(err)) return 'Це слово не з мови, яку ви вивчаєте'
     if (err.status === 503) return 'Переклад не налаштований на сервері'

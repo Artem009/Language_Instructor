@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AlertIcon, ArrowLeftIcon, BookIcon, ChatIcon, CheckIcon, CrownIcon, SpinnerIcon, WaveIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
-import { getPlans, getUsage, plansErrorText, type Plan, type Usage } from './api'
+import { formatMinutes, getPlans, getUsage, plansErrorText, type Plan, type Usage } from './api'
 
 type Load = { status: 'loading' } | { status: 'error'; text: string } | { status: 'ready'; plans: Plan[]; usage: Usage }
 
@@ -205,9 +205,3 @@ function LockedPlan({ plan }: { plan: Plan }) {
   )
 }
 
-// Секунди -> «7 хв» або «1 год 05 хв».
-function formatMinutes(seconds: number): string {
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes} хв`
-  return `${Math.floor(minutes / 60)} год ${String(minutes % 60).padStart(2, '0')} хв`
-}

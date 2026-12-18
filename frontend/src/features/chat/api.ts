@@ -1,4 +1,5 @@
 import { ApiError, apiGet, apiPatch, apiPost, NetworkError } from '../../lib/api'
+import { limitReached, limitText } from '../plans/api'
 
 // Як Ельза тренує слова зі словника в цьому чаті: не тренує / найслабші / позначені галочкою.
 export type VocabMode = 'off' | 'auto' | 'manual'
@@ -48,7 +49,8 @@ export function sendMessage(roomId: number, content: string) {
 // AI відповідає й озвучує. audio_base64 = null, якщо озвучити не вдалося.
 export type VoiceExchange = MessageExchange & { audio_base64: string | null; audio_mime: string | null }
 
-export function sendVoice(roomId: number, audio: Blob, durationSeconds: number) {
+// handsFreeSessionId: репліка з режиму розмови (рахується в хвилини, не в повідомлення).
+export function sendVoice(roomId: number, audio: Blob, durationSeconds: number, handsFreeSessionId?: number) {
   const form = new FormData()
   const ext = audio.type.includes('wav')
     ? 'wav'
@@ -59,6 +61,7 @@ export function sendVoice(roomId: number, audio: Blob, durationSeconds: number) 
         : 'webm'
   form.append('audio', audio, `voice.${ext}`)
   form.append('duration_seconds', durationSeconds.toFixed(1))
+  if (handsFreeSessionId !== undefined) form.append('hands_free_session_id', String(handsFreeSessionId))
   return apiPost<VoiceExchange>(`/rooms/${roomId}/voice`, form)
 }
 
@@ -67,6 +70,23 @@ export type VoiceConfig = { silence_ms: number; min_speech_ms: number; vad_thres
 
 export function getVoiceConfig() {
   return apiGet<VoiceConfig>('/voice/config')
+}
+
+// Сесія режиму розмови на сервері: час рахується від start до stop.
+export type HandsFreeUsage = { used_seconds_today: number; limit_seconds: number | null }
+export type HandsFreeStarted = HandsFreeUsage & { session_id: number }
+
+export function startHandsFreeSession(roomId: number) {
+  return apiPost<HandsFreeStarted>('/hands-free/start', { room_id: roomId })
+}
+
+export function stopHandsFreeSession(sessionId: number) {
+  return apiPost<HandsFreeUsage>('/hands-free/stop', { session_id: sessionId })
+}
+
+// 409: сесія режиму розмови вже закрита (напр. закінчився ліміт хвилин або її закрили з іншої вкладки).
+export function isHandsFreeInactive(err: unknown) {
+  return err instanceof ApiError && err.status === 409
 }
 
 // Сервер не почув мовлення (шум, тиша): у режимі розмови це не привід зупинятися.
@@ -110,6 +130,8 @@ export function aiFailure(err: unknown): { userMessage: Message | null; text: st
 
 // Зрозумілий текст помилки для інтерфейсу.
 export function errorText(err: unknown) {
+  const limit = limitReached(err)
+  if (limit) return limitText(limit)
   if (err instanceof NetworkError) return 'Не вдається зв’язатися із сервером. Перевірте, чи запущений бекенд.'
   if (err instanceof ApiError && err.status === 422) return 'Перевірте введені дані'
   return 'Щось пішло не так. Спробуйте ще раз.'
