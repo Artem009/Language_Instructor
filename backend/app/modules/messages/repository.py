@@ -1,4 +1,6 @@
-from sqlalchemy import delete, select
+from datetime import date
+
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.messages.models import Message
@@ -73,3 +75,26 @@ class MessageRepository:
     async def delete_by_room_id(self, *, room_id: int) -> None:
         """Видаляє всі повідомлення кімнати (без commit)."""
         await self.db.execute(delete(Message).where(Message.room_id == room_id))
+
+    async def count_by_day(
+        self, *, user_id: int, date_from: date, date_to: date, tz: str
+    ) -> dict[date, tuple[int, int]]:
+        """Репліки по днях у часовому поясі tz за [date_from, date_to]:
+        день -> (повідомлення користувача, відповіді AI в його кімнатах). Дні без реплік відсутні."""
+        rows = await self.db.execute(
+            text(
+                """
+                SELECT (m.created_at AT TIME ZONE :tz)::date AS day,
+                       count(*) FILTER (WHERE m.role = 'user') AS user_count,
+                       count(*) FILTER (WHERE m.role = 'assistant') AS assistant_count
+                FROM messages m
+                JOIN room_members rm ON rm.room_id = m.room_id AND rm.user_id = :user_id
+                WHERE ((m.role = 'user' AND m.user_id = :user_id) OR m.role = 'assistant')
+                  AND m.created_at >= (CAST(:date_from AS date)::timestamp AT TIME ZONE :tz)
+                  AND m.created_at < ((CAST(:date_to AS date) + 1)::timestamp AT TIME ZONE :tz)
+                GROUP BY day
+                """
+            ),
+            {"user_id": user_id, "date_from": date_from, "date_to": date_to, "tz": tz},
+        )
+        return {row.day: (row.user_count, row.assistant_count) for row in rows}

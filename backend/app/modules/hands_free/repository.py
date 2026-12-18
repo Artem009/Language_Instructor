@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import extract, func, select, update
+from sqlalchemy import extract, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.hands_free.models import HandsFreeSession
@@ -76,3 +76,34 @@ class HandsFreeSessionRepository:
         )
         return int(total)
 
+
+    async def get_seconds_by_day(
+        self, *, user_id: int, date_from: date, date_to: date, tz: str
+    ) -> dict[date, int]:
+        """Секунди режиму розмови по днях у часовому поясі tz за [date_from, date_to].
+        Сесія через північ ділиться між днями; у незакритої кінець = last_activity_at.
+        Дні без сесій відсутні."""
+        rows = await self.db.execute(
+            text(
+                """
+                WITH days AS (
+                    SELECT d::date AS day,
+                           (d::date::timestamp AT TIME ZONE :tz) AS day_start,
+                           ((d::date + 1)::timestamp AT TIME ZONE :tz) AS day_end
+                    FROM generate_series(CAST(:date_from AS date), CAST(:date_to AS date), interval '1 day') AS d
+                )
+                SELECT days.day,
+                       sum(extract(epoch FROM
+                           least(coalesce(s.ended_at, s.last_activity_at), days.day_end)
+                           - greatest(s.started_at, days.day_start))) AS seconds
+                FROM days
+                JOIN hands_free_sessions s
+                  ON s.user_id = :user_id
+                 AND s.started_at < days.day_end
+                 AND coalesce(s.ended_at, s.last_activity_at) > days.day_start
+                GROUP BY days.day
+                """
+            ),
+            {"user_id": user_id, "date_from": date_from, "date_to": date_to, "tz": tz},
+        )
+        return {row.day: int(row.seconds) for row in rows}

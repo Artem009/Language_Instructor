@@ -1,13 +1,19 @@
+from datetime import date, timedelta
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.hands_free import service as hands_free_service
+from app.modules.messages import service as messages_service
 from app.modules.plans import service as plans_service
 from app.modules.plans.limits import LimitCode, PlanLimitReached, next_daily_reset, today_utc
 from app.modules.usage.repository import DailyUsageRepository
 from app.modules.usage.schemas import (
+    DayStats,
     DictionaryUsage,
     HandsFreeDailyUsage,
     MessagesUsage,
+    StatsTotals,
+    UserStats,
     UserUsage,
 )
 from app.modules.vocabulary import service as vocabulary_service
@@ -93,3 +99,55 @@ async def get_user_usage(db: AsyncSession, *, user_id: int) -> UserUsage:
         dictionary=DictionaryUsage(used=words, limit=plan.dictionary_words_limit),
         resets_at=next_daily_reset(),
     )
+
+
+# Найдовший період статистики за один запит, у днях.
+STATS_MAX_DAYS = 366
+
+
+class InvalidStatsRange(Exception):
+    """Початок пізніше кінця або період довший за STATS_MAX_DAYS."""
+
+
+async def get_user_stats(
+    db: AsyncSession, *, user_id: int, date_from: date, date_to: date, tz: str
+) -> UserStats:
+    """Статистика по днях за [date_from, date_to] у часовому поясі tz (дні з нулями теж)."""
+    # ========================== USER STATS ==========================
+
+    # ===================== CHECK RANGE =====================
+    if date_from > date_to or (date_to - date_from).days + 1 > STATS_MAX_DAYS:
+        raise InvalidStatsRange
+
+    # ===================== COUNT MESSAGES BY DAY =====================
+    messages = await messages_service.count_messages_by_day(
+        db, user_id=user_id, date_from=date_from, date_to=date_to, tz=tz
+    )
+
+    # ===================== SUM HANDS-FREE TIME BY DAY =====================
+    hands_free = await hands_free_service.get_seconds_by_day(
+        db, user_id=user_id, date_from=date_from, date_to=date_to, tz=tz
+    )
+
+    # ===================== FILL EVERY DAY AND TOTALS =====================
+    days: list[DayStats] = []
+    day = date_from
+    while day <= date_to:
+        user_count, assistant_count = messages.get(day, (0, 0))
+        days.append(
+            DayStats(
+                date=day,
+                user_messages=user_count,
+                assistant_messages=assistant_count,
+                hands_free_seconds=hands_free.get(day, 0),
+            )
+        )
+        day += timedelta(days=1)
+    totals = StatsTotals(
+        user_messages=sum(d.user_messages for d in days),
+        assistant_messages=sum(d.assistant_messages for d in days),
+        hands_free_seconds=sum(d.hands_free_seconds for d in days),
+    )
+
+    # ===================== RETURN STATS =====================
+    return UserStats(date_from=date_from, date_to=date_to, tz=tz, days=days, totals=totals)

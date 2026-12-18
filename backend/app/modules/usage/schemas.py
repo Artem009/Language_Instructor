@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
 
@@ -35,3 +35,31 @@ class UserUsage(BaseModel):
     dictionary: DictionaryUsage
     # Коли скинуться денні ліміти (найближча північ UTC)
     resets_at: datetime
+
+
+class DayStats(BaseModel):
+    """Один день статистики (у часовому поясі запиту)."""
+
+    date: date
+    # Скільки реплік сказав користувач (текст, мікрофон, режим розмови)
+    user_messages: int
+    # Скільки відповідей дала Ельза
+    assistant_messages: int
+    # Секунд у режимі розмови
+    hands_free_seconds: int
+
+
+class StatsTotals(BaseModel):
+    user_messages: int
+    assistant_messages: int
+    hands_free_seconds: int
+
+
+class UserStats(BaseModel):
+    """GET /users/me/stats: кожен день періоду (дні без активності з нулями) і підсумки."""
+
+    date_from: date
+    date_to: date
+    tz: str
+    days: list[DayStats]
+    totals: StatsTotals

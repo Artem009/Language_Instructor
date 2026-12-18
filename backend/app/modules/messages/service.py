@@ -1,3 +1,5 @@
+from datetime import date
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.prompts import build_system_prompt, build_vocab_training_prompt
@@ -344,3 +346,12 @@ async def get_room_messages(
 
     # ===================== RETURN MESSAGES =====================
     return [MessageRead.model_validate(m) for m in messages]
+
+
+async def count_messages_by_day(
+    db: AsyncSession, *, user_id: int, date_from: date, date_to: date, tz: str
+) -> dict[date, tuple[int, int]]:
+    """Репліки по днях у часовому поясі tz: день -> (користувача, Ельзи)."""
+    return await MessageRepository(db).count_by_day(
+        user_id=user_id, date_from=date_from, date_to=date_to, tz=tz
+    )
