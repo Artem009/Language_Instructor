@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.database import engine
 from app.core.redis import redis_client
 from app.modules.ai.prompts import get_system_prompt
+from app.modules.hands_free.router import router as hands_free_router
 from app.modules.health.router import router as health_router
 from app.modules.languages.router import router as languages_router
 from app.modules.messages.router import router as messages_router
@@ -45,4 +46,5 @@ app.include_router(rooms_router)
 app.include_router(messages_router)
 app.include_router(voice_router)
 app.include_router(voice_config_router)
+app.include_router(hands_free_router)
 app.include_router(vocabulary_router)

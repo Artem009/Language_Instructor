@@ -38,6 +38,9 @@ async def voice_message(
     room_id: int,
     audio: UploadFile = File(..., description="Запис голосу (webm/opus з MediaRecorder тощо)"),
     duration_seconds: float | None = Form(None, description="Тривалість запису за таймером клієнта"),
+    hands_free_session_id: int | None = Form(
+        None, description="id сесії режиму розмови (з POST /hands-free/start); без нього це кнопка мікрофона"
+    ),
     user: UserRead = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -69,6 +72,7 @@ async def voice_message(
             audio=data,
             mime=audio.content_type or "",
             duration_seconds=duration_seconds,
+            hands_free_session_id=hands_free_session_id,
         )
     except NotRoomMember:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Room not found")
