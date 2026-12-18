@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertIcon, CheckIcon, CloseIcon, PlusIcon, SpinnerIcon } from '../../components/icons'
+import { Link } from '../../components/Link'
+import { limitReached } from '../plans/api'
 import { addWord, existingWord, isNotTargetLanguage, lookupWord, vocabularyErrorText, type VocabularyWord } from './api'
 import type { PickedWord } from './ReadableText'
 
@@ -10,7 +12,8 @@ type View =
   // added: щойно додали; known: було раніше (знайшли або сервер відповів 409)
   | { status: 'added' | 'known'; word: VocabularyWord }
   // retry null: повтор не допоможе (слово не з мови, яку вивчаєш)
-  | { status: 'error'; text: string; retry: 'lookup' | 'add' | null }
+  // plans: ліміт словника, показуємо посилання на тарифи
+  | { status: 'error'; text: string; retry: 'lookup' | 'add' | null; plans?: boolean }
 
 const STATE_LABEL: Record<VocabularyWord['state'], string> = {
   1: 'Вивчається',
@@ -77,7 +80,12 @@ export function WordPopup({ picked, onClose }: { picked: PickedWord; onClose: ()
       setView(
         existing
           ? { status: 'known', word: existing }
-          : { status: 'error', text: vocabularyErrorText(err), retry: isNotTargetLanguage(err) ? null : 'add' },
+          : {
+              status: 'error',
+              text: vocabularyErrorText(err),
+              retry: isNotTargetLanguage(err) || limitReached(err) ? null : 'add',
+              plans: !!limitReached(err),
+            },
       )
     }
   }
@@ -154,6 +162,14 @@ export function WordPopup({ picked, onClose }: { picked: PickedWord; onClose: ()
             <p role="alert" className="flex items-center gap-2 text-rose-700">
               <AlertIcon className="size-5 shrink-0" /> {view.text}
             </p>
+            {view.plans && (
+              <Link
+                href="/plans"
+                className="mt-3 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-center text-base font-medium text-indigo-700 shadow-sm transition hover:bg-slate-50"
+              >
+                Переглянути тарифи
+              </Link>
+            )}
             {view.retry && (
               <button
                 type="button"

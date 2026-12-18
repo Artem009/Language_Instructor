@@ -50,6 +50,8 @@ async def create_message(
     """Повідомлення поточного користувача (role = user) і відповідь AI (role = assistant).
 
     Повідомлення користувача зберігається до виклику AI, тож при 502/503 воно вже в базі.
+    429 (опис ліміту, code = daily_messages), якщо денний ліміт повідомлень вичерпано
+    (нічого не збережено).
     """
     try:
         return await service.create_message(

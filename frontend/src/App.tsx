@@ -6,7 +6,7 @@ import { Dashboard, type DashboardView } from './features/chat/Dashboard'
 import { useToken } from './lib/auth'
 import { navigate, usePath } from './lib/router'
 
-// Маршрути: /login, /register (лише без токена), /, /chats/:id, /vocabulary, /cards і /profile (лише з токеном).
+// Маршрути: /login, /register (лише без токена), /, /chats/:id, /vocabulary, /cards, /profile, /plans і /stats (лише з токеном).
 type Route = { redirect: string } | { page: 'login' } | { page: 'register' } | { page: 'dashboard'; view: DashboardView }
 
 function resolve(path: string, authed: boolean): Route {
@@ -18,6 +18,8 @@ function resolve(path: string, authed: boolean): Route {
   if (path === '/vocabulary') return { page: 'dashboard', view: { kind: 'vocabulary' } }
   if (path === '/cards') return { page: 'dashboard', view: { kind: 'cards' } }
   if (path === '/profile') return { page: 'dashboard', view: { kind: 'profile' } }
+  if (path === '/plans') return { page: 'dashboard', view: { kind: 'plans' } }
+  if (path === '/stats') return { page: 'dashboard', view: { kind: 'stats' } }
   if (path === '/') return { page: 'dashboard', view: { kind: 'home' } }
   return { redirect: '/' }
 }

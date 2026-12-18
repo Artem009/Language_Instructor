@@ -7,19 +7,23 @@ import { getMe, logout, type User } from '../auth/api'
 import { errorText, listRooms, type Room } from './api'
 import { CARDS_COUNT_MAX, getCards } from '../vocabulary/api'
 import { CardsPage } from '../vocabulary/CardsPage'
+import { PlansPage } from '../plans/PlansPage'
 import { ProfilePage } from '../profile/ProfilePage'
+import { StatsPage } from '../stats/StatsPage'
 import { VocabularyPage } from '../vocabulary/VocabularyPage'
 import { ChatPanel, EmptyChat } from './ChatPanel'
 import { Sidebar } from './Sidebar'
 import { WelcomeToast } from './WelcomeToast'
 
-// Що показуємо праворуч: нічого (вибір чату), чат, словник, картки або профіль.
+// Що показуємо праворуч: нічого (вибір чату), чат, словник, картки, профіль, тарифи або статистика.
 export type DashboardView =
   | { kind: 'home' }
   | { kind: 'chat'; roomId: number }
   | { kind: 'vocabulary' }
   | { kind: 'cards' }
   | { kind: 'profile' }
+  | { kind: 'plans' }
+  | { kind: 'stats' }
 
 // Дашборд: ліворуч список чатів, праворуч вибраний чат або словник.
 export function Dashboard({ view }: { view: DashboardView }) {
@@ -110,6 +114,8 @@ export function Dashboard({ view }: { view: DashboardView }) {
         vocabularyActive={view.kind === 'vocabulary'}
         cardsActive={view.kind === 'cards'}
         profileActive={view.kind === 'profile'}
+        plansActive={view.kind === 'plans'}
+        statsActive={view.kind === 'stats'}
         dueCount={dueCount}
         onRoomCreated={onRoomCreated}
         onLogout={onLogout}
@@ -124,6 +130,10 @@ export function Dashboard({ view }: { view: DashboardView }) {
           <CardsPage onReviewed={refreshDue} />
         ) : view.kind === 'profile' ? (
           <ProfilePage user={user} onSaved={setUser} />
+        ) : view.kind === 'plans' ? (
+          <PlansPage />
+        ) : view.kind === 'stats' ? (
+          <StatsPage />
         ) : (
           <EmptyChat hasRooms={rooms.length > 0} />
         )}

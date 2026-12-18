@@ -16,6 +16,7 @@ from app.modules.users.models import User
 from app.modules.users.redis_repository import UserRedisRepository
 from app.modules.users.repository import UserRepository
 from app.modules.languages import service as languages_service
+from app.modules.plans.repository import PlanRepository
 from app.modules.users.schemas import UserLogin, UserRead, UserRegister, UserUpdate
 
 
@@ -36,6 +37,10 @@ class LanguageNotAvailable(Exception):
         self.code = code
 
 
+class DefaultPlanNotFound(Exception):
+    """Плану з DEFAULT_PLAN немає в таблиці plans (помилка налаштування сервера)."""
+
+
 class SameTargetAndNative(Exception):
     """Мова, яку вивчаєш, збігається з рідною."""
 
@@ -47,7 +52,13 @@ async def register_user(
     Повертає користувача без пароля і JWT, як після логіну."""
     # ========================== REGISTER ==========================
 
-    # ===================== SAVE USER WITH HASHED PASSWORD AND DEFAULT LANGUAGES =====================
+    # ===================== FIND DEFAULT PLAN =====================
+    # Код плану з .env (DEFAULT_PLAN), ліміти плану в таблиці plans.
+    plan = await PlanRepository(db).get_by_code(code=settings.default_plan)
+    if plan is None:
+        raise DefaultPlanNotFound(settings.default_plan)
+
+    # ===================== SAVE USER WITH HASHED PASSWORD, DEFAULT LANGUAGES AND PLAN =====================
     # Мови й рівень за замовчуванням беруться з .env; користувач змінить їх у профілі.
     try:
         user = await UserRepository(db).add(
@@ -58,6 +69,7 @@ async def register_user(
                 target_language=settings.default_target_language,
                 native_language=settings.default_native_language,
                 level=settings.default_level,
+                plan_id=plan.id,
             )
         )
         await db.commit()

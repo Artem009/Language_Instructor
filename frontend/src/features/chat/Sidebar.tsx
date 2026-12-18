@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { BookIcon, CardsIcon, ChatIcon, CloseIcon, LogoIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon } from '../../components/icons'
+import { BookIcon, CardsIcon, ChartIcon, ChatIcon, CloseIcon, CrownIcon, LogoIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import type { User } from '../auth/api'
 import { createRoom, errorText, LIMITS, type Room } from './api'
@@ -11,6 +11,8 @@ type Props = {
   vocabularyActive: boolean
   cardsActive: boolean
   profileActive: boolean
+  plansActive: boolean
+  statsActive: boolean
   dueCount: number | null
   onRoomCreated: (room: Room) => void
   onLogout: () => void
@@ -26,6 +28,8 @@ export function Sidebar({
   vocabularyActive,
   cardsActive,
   profileActive,
+  plansActive,
+  statsActive,
   dueCount,
   onRoomCreated,
   onLogout,
@@ -99,6 +103,38 @@ export function Sidebar({
               {dueCount >= 100 ? '99+' : dueCount}
             </span>
           )}
+        </Link>
+        <Link
+          href="/plans"
+          aria-current={plansActive ? 'page' : undefined}
+          className={`group flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition ${
+            plansActive ? 'bg-indigo-50 text-indigo-900' : 'text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <span
+            className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+              plansActive ? 'bg-white text-indigo-600 shadow-sm' : 'bg-violet-50 text-violet-600 group-hover:bg-white'
+            }`}
+          >
+            <CrownIcon className="size-[18px]" />
+          </span>
+          <span className="text-sm font-medium">Тарифи</span>
+        </Link>
+        <Link
+          href="/stats"
+          aria-current={statsActive ? 'page' : undefined}
+          className={`group flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition ${
+            statsActive ? 'bg-indigo-50 text-indigo-900' : 'text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <span
+            className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+              statsActive ? 'bg-white text-indigo-600 shadow-sm' : 'bg-sky-50 text-sky-600 group-hover:bg-white'
+            }`}
+          >
+            <ChartIcon className="size-[18px]" />
+          </span>
+          <span className="text-sm font-medium">Статистика</span>
         </Link>
       </div>
 

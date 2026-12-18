@@ -7,12 +7,15 @@ import {
   errorText,
   getRoom,
   getVoiceConfig,
+  isHandsFreeInactive,
   isNoSpeech,
   LIMITS,
   listMessages,
   retryReply,
   sendMessage,
   sendVoice,
+  startHandsFreeSession,
+  stopHandsFreeSession,
   updateRoomVocabMode,
   voiceErrorText,
   type Message,
@@ -20,6 +23,7 @@ import {
   type VocabMode,
   type VoiceConfig,
 } from './api'
+import { formatMinutes, getUsage, limitReached, limitText, resetTimeText } from '../plans/api'
 import { useReplyAudio } from './useReplyAudio'
 import { recordingSupported, useRecorder, type Recording } from './useRecorder'
 import { useVad, vadSupported } from './useVad'
@@ -39,6 +43,12 @@ type State =
 // Своє повідомлення, поки сервер його не зберіг: текст або голос, який ще розпізнається.
 type Pending = { kind: 'text'; content: string } | { kind: 'voice' }
 
+// Денний ліміт повідомлень: скільки використано (текст і мікрофон), ліміт (null = без обмеження).
+type MessagesQuota = { used: number; limit: number | null; resetsAt: string }
+
+// Таймер режиму розмови за сьогодні: сума з сервера на старті + час поточної сесії.
+type HandsFreeClock = { baseSeconds: number; limitSeconds: number | null; startedAt: number | null }
+
 // Стан відповіді AI: немає запиту, AI «друкує», або відповідь не вдалася (можна повторити).
 type Reply = { status: 'idle' } | { status: 'typing' } | { status: 'failed'; text: string }
 
@@ -54,12 +64,18 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   // Режим розмови (вільні руки): мікрофон слухає сам, VAD визначає кінець фрази.
   const [handsFree, setHandsFree] = useState(false)
   const [handsFreeError, setHandsFreeError] = useState<string | null>(null)
+  // Режим вимкнувся через ліміт хвилин: під текстом помилки посилання на тарифи.
+  const [handsFreeLimitHit, setHandsFreeLimitHit] = useState(false)
   // Помилка в циклі: мікрофон на паузі, доки не натиснуть «Продовжити» або «Стоп».
   const [loopError, setLoopError] = useState<string | null>(null)
   // Дрібниця, через яку не варто зупинятися (напр. VAD спрацював на шум, а мовлення не було).
   const [loopNotice, setLoopNotice] = useState<string | null>(null)
   const [manualRecording, setManualRecording] = useState(false)
   const [voiceConfig, setVoiceConfig] = useState<VoiceConfig | null>(null)
+  // Сесія режиму розмови на сервері (id передається в кожну репліку) і таймер за день.
+  const handsFreeSessionRef = useRef<number | null>(null)
+  const [handsFreeClock, setHandsFreeClock] = useState<HandsFreeClock | null>(null)
+  const [quota, setQuota] = useState<MessagesQuota | null>(null)
   // Актуальне значення handsFree для асинхронного циклу (після await стан у замиканні застарілий).
   const handsFreeRef = useRef(false)
   useEffect(() => {
@@ -83,7 +99,10 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     try {
       // ===== SEND PHRASE, WAIT FOR REPLY =====
       // Якщо поки думали натиснули «Стоп», відповідь не озвучуємо.
-      const { playback, aiError } = await sendVoiceMessage(recording, { shouldPlay: () => handsFreeRef.current })
+      const { playback, aiError } = await sendVoiceMessage(recording, {
+        shouldPlay: () => handsFreeRef.current,
+        handsFreeSessionId: handsFreeSessionRef.current ?? undefined,
+      })
       // Фраза збереглася, але AI не відповів: пауза (у чаті є кнопка «Повторити»).
       if (aiError) return pauseLoop(aiError)
       // ===== PLAY REPLY TO THE END =====
@@ -92,6 +111,13 @@ export function ChatPanel({ roomId }: { roomId: number }) {
       // Не розпізнано мовлення (шум, кашель, вода з крана): не зупиняємось, слухаємо далі.
       if (isNoSpeech(err)) {
         setLoopNotice('Не розчув. Повторіть, будь ласка.')
+      } else if (limitReached(err)?.code === 'daily_hands_free') {
+        // Хвилини на сьогодні закінчились: сервер уже закрив сесію, вимикаємо режим.
+        await stopHandsFree(limitText(limitReached(err)!))
+        setHandsFreeLimitHit(true)
+        return
+      } else if (isHandsFreeInactive(err)) {
+        return stopHandsFree('Режим розмови завершено. Увімкніть його ще раз.')
       } else {
         // Нічого не збереглося (мережа, STT, формат, ключі): пауза.
         return pauseLoop(voiceErrorText(err))
@@ -116,19 +142,36 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     }
   }
 
-  // «Стоп» або перемикач: вимикаємо мікрофон і обриваємо озвучення відповіді.
-  async function stopHandsFree() {
+  // «Стоп» або перемикач: вимикаємо мікрофон, обриваємо озвучення відповіді й закриваємо
+  // сесію на сервері (таймер зупиняється). reason: чому режим вимкнувся сам (покажемо під шапкою).
+  async function stopHandsFree(reason?: string) {
     setHandsFree(false)
     handsFreeRef.current = false
     setLoopError(null)
     setLoopNotice(null)
+    setHandsFreeError(reason ?? null)
+    setHandsFreeLimitHit(false)
     replyAudio.stop()
+    // Таймер зупиняємо одразу (локально), потім уточнюємо сумою з сервера.
+    setHandsFreeClock((c) =>
+      c && c.startedAt !== null
+        ? { ...c, baseSeconds: c.baseSeconds + Math.floor((Date.now() - c.startedAt) / 1000), startedAt: null }
+        : c,
+    )
+    const sessionId = handsFreeSessionRef.current
+    handsFreeSessionRef.current = null
     await vad.stop()
+    if (sessionId !== null) {
+      stopHandsFreeSession(sessionId)
+        .then((u) => setHandsFreeClock({ baseSeconds: u.used_seconds_today, limitSeconds: u.limit_seconds, startedAt: null }))
+        .catch(() => {})
+    }
   }
 
   async function toggleHandsFree() {
     if (handsFree) return stopHandsFree()
     setHandsFreeError(null)
+    setHandsFreeLimitHit(false)
     setLoopError(null)
     setLoopNotice(null)
     setHandsFree(true)
@@ -137,17 +180,51 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     try {
       const config = voiceConfig ?? (await getVoiceConfig())
       setVoiceConfig(config)
+      // Сесія на сервері: з неї рахується час режиму розмови (429, якщо хвилини на сьогодні закінчились).
+      const started = await startHandsFreeSession(roomId)
+      handsFreeSessionRef.current = started.session_id
+      setHandsFreeClock({ baseSeconds: started.used_seconds_today, limitSeconds: started.limit_seconds, startedAt: Date.now() })
       await vad.start(config)
     } catch (err) {
       setHandsFree(false)
+      handsFreeRef.current = false
       await vad.stop()
+      const sessionId = handsFreeSessionRef.current
+      handsFreeSessionRef.current = null
+      if (sessionId !== null) stopHandsFreeSession(sessionId).catch(() => {})
+      setHandsFreeClock((c) => (c ? { ...c, startedAt: null } : c))
+      const limit = limitReached(err)
+      setHandsFreeLimitHit(!!limit)
       setHandsFreeError(
-        err instanceof DOMException && err.name === 'NotAllowedError'
-          ? 'Немає доступу до мікрофона. Дозвольте його в налаштуваннях браузера.'
-          : `Не вдалося увімкнути режим розмови. ${errorText(err)}`,
+        limit
+          ? limitText(limit)
+          : err instanceof DOMException && err.name === 'NotAllowedError'
+            ? 'Немає доступу до мікрофона. Дозвольте його в налаштуваннях браузера.'
+            : `Не вдалося увімкнути режим розмови. ${errorText(err)}`,
       )
     }
   }
+
+  // Залишок повідомлень на сьогодні (без нього чат працює як завжди, ліміт перевіряє сервер).
+  useEffect(() => {
+    let cancelled = false
+    getUsage()
+      .then((u) => !cancelled && setQuota({ used: u.messages.used, limit: u.messages.limit, resetsAt: u.resets_at }))
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [roomId])
+
+  // Пішли з чату з увімкненим режимом розмови: закриваємо сесію, щоб час не рахувався.
+  useEffect(
+    () => () => {
+      const sessionId = handsFreeSessionRef.current
+      handsFreeSessionRef.current = null
+      if (sessionId !== null) stopHandsFreeSession(sessionId).catch(() => {})
+    },
+    [],
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -181,6 +258,19 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     if (el) el.scrollTop = el.scrollHeight
   }, [messageCount, pending, reply.status])
 
+  // Ще одне повідомлення зараховане в денний ліміт (текст або мікрофон).
+  function countMessage() {
+    setQuota((q) => (q ? { ...q, used: q.used + 1 } : q))
+  }
+
+  // Сервер відповів 429 на повідомлення: ліміт вичерпано, оновлюємо лічильник.
+  function noteLimit(err: unknown) {
+    const limit = limitReached(err)
+    if (limit?.code === 'daily_messages') {
+      setQuota((q) => ({ used: limit.limit, limit: limit.limit, resetsAt: limit.resets_at ?? q?.resetsAt ?? '' }))
+    }
+  }
+
   function append(...added: Message[]) {
     setState((s) => (s.status === 'ready' ? { ...s, messages: [...s.messages, ...added] } : s))
   }
@@ -193,15 +283,18 @@ export function ChatPanel({ roomId }: { roomId: number }) {
     try {
       const { user_message, assistant_message } = await sendMessage(roomId, content)
       append(user_message, assistant_message)
+      countMessage()
       setReply({ status: 'idle' })
       return true
     } catch (err) {
       const failure = aiFailure(err)
       if (failure?.userMessage) {
         append(failure.userMessage)
+        countMessage()
         setReply({ status: 'failed', text: failure.text })
         return true
       }
+      noteLimit(err)
       setReply({ status: 'idle' })
       throw err
     } finally {
@@ -215,8 +308,13 @@ export function ChatPanel({ roomId }: { roomId: number }) {
   // і текст помилки AI, якщо повідомлення збереглося, а відповіді немає.
   async function sendVoiceMessage(
     { blob, durationSeconds }: Recording,
-    { shouldPlay = () => true }: { shouldPlay?: () => boolean } = {},
+    {
+      shouldPlay = () => true,
+      handsFreeSessionId,
+    }: { shouldPlay?: () => boolean; handsFreeSessionId?: number } = {},
   ): Promise<{ playback: Promise<void>; aiError: string | null }> {
+    // Мікрофон (без сесії режиму розмови) рахується в денний ліміт повідомлень.
+    const counted = handsFreeSessionId === undefined
     // Розпізнавання й відповідь AI йдуть одним запитом: показуємо «розпізнаю» і «друкує…» разом.
     setPending({ kind: 'voice' })
     setReply({ status: 'typing' })
@@ -225,8 +323,10 @@ export function ChatPanel({ roomId }: { roomId: number }) {
         roomId,
         blob,
         durationSeconds,
+        handsFreeSessionId,
       )
       append(user_message, assistant_message)
+      if (counted) countMessage()
       setReply({ status: 'idle' })
       const playback =
         audio_base64 && audio_mime
@@ -237,9 +337,11 @@ export function ChatPanel({ roomId }: { roomId: number }) {
       const failure = aiFailure(err)
       if (failure?.userMessage) {
         append(failure.userMessage)
+        if (counted) countMessage()
         setReply({ status: 'failed', text: failure.text })
         return { playback: Promise.resolve(), aiError: failure.text }
       }
+      noteLimit(err)
       setReply({ status: 'idle' })
       throw err
     } finally {
@@ -394,14 +496,20 @@ export function ChatPanel({ roomId }: { roomId: number }) {
           screenMaySleep={wakeLock === 'unavailable'}
           error={loopError}
           notice={loopNotice}
+          clock={handsFreeClock}
           onResume={resumeLoop}
-          onStop={stopHandsFree}
+          onStop={() => stopHandsFree()}
         />
       ) : (
         handsFreeError && (
-          <p role="alert" className="flex shrink-0 items-center justify-center gap-1.5 border-t border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
+          <p role="alert" className="flex shrink-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 border-t border-rose-200 bg-rose-50 px-4 py-2 text-center text-sm text-rose-700">
             <AlertIcon className="size-4 shrink-0" />
             {handsFreeError}
+            {handsFreeLimitHit && (
+              <Link href="/plans" className="font-medium underline underline-offset-2">
+                Тарифи
+              </Link>
+            )}
           </p>
         )
       )}
@@ -410,6 +518,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
       )}
       <Composer
         busy={reply.status === 'typing'}
+        quota={quota}
         micDisabled={handsFree}
         onRecordingChange={setManualRecording}
         onSend={send}
@@ -514,6 +623,7 @@ function HandsFreePanel({
   screenMaySleep,
   error,
   notice,
+  clock,
   onResume,
   onStop,
 }: {
@@ -522,6 +632,7 @@ function HandsFreePanel({
   screenMaySleep: boolean
   error: string | null
   notice: string | null
+  clock: HandsFreeClock | null
   onResume: () => void
   onStop: () => void
 }) {
@@ -560,6 +671,7 @@ function HandsFreePanel({
       <div aria-live="polite" className="min-w-0 flex-1">
         <p className={`text-2xl font-semibold tracking-tight sm:text-4xl ${s.text}`}>{s.title}</p>
         {stage !== 'error' && <p className="mt-0.5 text-sm text-slate-500 sm:text-base">{hint}</p>}
+        {clock && <HandsFreeTimer clock={clock} />}
         {screenMaySleep && stage !== 'error' && (
           <p className="mt-0.5 text-xs text-amber-600 sm:text-sm">
             Браузер не дозволив тримати екран увімкненим: він може згаснути.
@@ -601,6 +713,34 @@ function HandsFreePanel({
         </button>
       </div>
     </section>
+  )
+}
+
+const formatClock = (total: number) => {
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const mm = h ? String(m).padStart(2, '0') : String(m)
+  return `${h ? `${h}:` : ''}${mm}:${String(s).padStart(2, '0')}`
+}
+
+// Скільки часу в режимі розмови сьогодні: йде щосекунди, поки сесія відкрита.
+function HandsFreeTimer({ clock }: { clock: HandsFreeClock }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (clock.startedAt === null) return
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [clock.startedAt])
+  const running = clock.startedAt === null ? 0 : Math.max(0, Math.floor((now - clock.startedAt) / 1000))
+  const total = clock.baseSeconds + running
+  const limit = clock.limitSeconds
+  const near = limit !== null && total >= limit * 0.8
+  return (
+    <p className={`mt-0.5 text-sm tabular-nums sm:text-base ${near ? 'font-medium text-amber-700' : 'text-slate-600'}`}>
+      Сьогодні в розмові: <span className="font-semibold">{formatClock(total)}</span>
+      {limit !== null && <> з {formatMinutes(limit)}</>}
+    </p>
   )
 }
 
@@ -726,6 +866,7 @@ const formatElapsed = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).pad
 // busy: AI готує відповідь, поле вводу заблоковане.
 function Composer({
   busy,
+  quota,
   micDisabled,
   onRecordingChange,
   onSend,
@@ -733,6 +874,7 @@ function Composer({
   onRecordStart,
 }: {
   busy: boolean
+  quota: MessagesQuota | null // денний ліміт повідомлень (null: ще не знаємо)
   micDisabled: boolean // увімкнено режим розмови: ручний мікрофон неактивний
   onRecordingChange: (recording: boolean) => void
   onSend: (content: string) => Promise<boolean>
@@ -741,6 +883,9 @@ function Composer({
 }) {
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Ліміт повідомлень на сьогодні вичерпано: текст і мікрофон вимкнені (режим розмови рахується окремо).
+  const left = quota && quota.limit !== null ? Math.max(quota.limit - quota.used, 0) : null
+  const exhausted = left === 0
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const recorder = useRecorder({
     maxSeconds: LIMITS.voiceMaxSeconds,
@@ -778,7 +923,7 @@ function Composer({
   async function submit(e?: FormEvent) {
     e?.preventDefault()
     const content = text.trim()
-    if (!content || busy) return
+    if (!content || busy || exhausted) return
     setError(null)
     setText('')
     try {
@@ -801,11 +946,24 @@ function Composer({
   return (
     <form onSubmit={submit} className="shrink-0 border-t border-slate-200/80 bg-white px-4 py-3 sm:px-8 sm:py-4">
       <div className="mx-auto max-w-3xl">
-        {error && (
-          <p role="alert" className="mb-2 flex items-center gap-1.5 text-sm text-rose-600">
+        {exhausted && quota ? (
+          <div role="status" className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
             <AlertIcon className="size-4 shrink-0" />
-            {error}
-          </p>
+            <span className="min-w-0 flex-1">
+              Ліміт повідомлень на сьогодні вичерпано ({quota.limit}).
+              {quota.resetsAt && ` Оновиться ${resetTimeText(quota.resetsAt)}.`} Режим розмови має окремий ліміт.
+            </span>
+            <Link href="/plans" className="font-medium text-amber-900 underline underline-offset-2">
+              Тарифи
+            </Link>
+          </div>
+        ) : (
+          error && (
+            <p role="alert" className="mb-2 flex items-center gap-1.5 text-sm text-rose-600">
+              <AlertIcon className="size-4 shrink-0" />
+              {error}
+            </p>
+          )
         )}
         <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-1.5 pl-4 transition focus-within:border-indigo-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-indigo-100">
           {recorder.recording ? (
@@ -822,8 +980,8 @@ function Composer({
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}
               maxLength={LIMITS.contentMax}
-              disabled={busy}
-              placeholder={busy ? 'AI відповідає…' : 'Напишіть повідомлення…'}
+              disabled={busy || exhausted}
+              placeholder={busy ? 'AI відповідає…' : exhausted ? 'Ліміт вичерпано' : 'Напишіть повідомлення…'}
               aria-label="Повідомлення"
               className="max-h-[200px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
             />
@@ -832,7 +990,7 @@ function Composer({
             <button
               type="button"
               onClick={toggleRecording}
-              disabled={busy || micDisabled}
+              disabled={busy || micDisabled || (exhausted && !recorder.recording)}
               title={micDisabled ? 'У режимі розмови мікрофон слухає сам' : undefined}
               aria-pressed={recorder.recording}
               aria-label={recorder.recording ? 'Зупинити запис і надіслати' : 'Записати голосове повідомлення'}
@@ -847,14 +1005,21 @@ function Composer({
           )}
           <button
             type="submit"
-            disabled={busy || recorder.recording || !text.trim()}
+            disabled={busy || exhausted || recorder.recording || !text.trim()}
             aria-label="Надіслати"
             className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-fuchsia-600 text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-indigo-200 focus-visible:outline-none disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
           >
             {busy ? <SpinnerIcon className="size-5 animate-spin" /> : <SendIcon className="size-5" />}
           </button>
         </div>
-        <p className="mt-1.5 hidden text-center text-[11px] text-slate-400 sm:block">Enter — надіслати, Shift+Enter — новий рядок</p>
+        <p className="mt-1.5 flex justify-center gap-3 text-center text-[11px] text-slate-400">
+          {left !== null && !exhausted && (
+            <span className={left <= 5 ? 'font-medium text-amber-700' : undefined}>
+              Сьогодні ще {left} з {quota!.limit} повідомлень
+            </span>
+          )}
+          <span className="hidden sm:inline">Enter — надіслати, Shift+Enter — новий рядок</span>
+        </p>
       </div>
     </form>
   )
