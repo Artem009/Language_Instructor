@@ -13,7 +13,9 @@ from app.modules.health.router import router as health_router
 from app.modules.languages.router import router as languages_router
 from app.modules.messages.router import router as messages_router
 from app.modules.plans.limits import PlanLimitReached, plan_limit_handler
+from app.modules.plans.router import router as plans_router
 from app.modules.rooms.router import router as rooms_router
+from app.modules.usage.router import router as usage_router
 from app.modules.users.router import router as users_router
 from app.modules.vocabulary.router import router as vocabulary_router
 from app.modules.voice.router import config_router as voice_config_router
@@ -45,6 +47,8 @@ app.add_exception_handler(PlanLimitReached, plan_limit_handler)
 # Кожен модуль (app/modules/<name>/) має свій router; підключаємо їх тут.
 app.include_router(health_router)
 app.include_router(users_router)
+app.include_router(usage_router)
+app.include_router(plans_router)
 app.include_router(languages_router)
 app.include_router(rooms_router)
 app.include_router(messages_router)

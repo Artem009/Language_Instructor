@@ -159,6 +159,11 @@ async def add_word(
     return VocabularyRead.model_validate(word)
 
 
+async def count_words(db: AsyncSession, *, user_id: int) -> int:
+    """Скільки слів у словнику користувача (усіх мов): саме це обмежує план."""
+    return await VocabularyRepository(db).count(user_id=user_id)
+
+
 async def find_word(
     db: AsyncSession, *, user_id: int, word: str, word_lang: str
 ) -> VocabularyRead | None:

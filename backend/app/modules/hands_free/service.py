@@ -5,9 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.hands_free.repository import HandsFreeSessionRepository
 from app.modules.hands_free.schemas import HandsFreeStarted, HandsFreeUsage
 from app.modules.plans import service as plans_service
-from app.modules.plans.limits import LimitCode, PlanLimitReached
+from app.modules.plans.limits import LimitCode, PlanLimitReached, today_utc
 from app.modules.room_members import service as room_members_service
-from app.modules.usage.service import today_utc
 
 
 class HandsFreeRoomNotFound(Exception):

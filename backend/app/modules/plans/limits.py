@@ -7,7 +7,7 @@
             "unit": "messages", "plan": "free", "resets_at": "2026-12-19T00:00:00Z"}}
 """
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 
 from fastapi import Request, status
@@ -30,9 +30,14 @@ _LIMIT_INFO: dict[LimitCode, tuple[str, str]] = {
 }
 
 
+def today_utc() -> date:
+    """Поточний день за UTC: межа денних лімітів (00:00 UTC)."""
+    return datetime.now(UTC).date()
+
+
 def next_daily_reset() -> datetime:
     """Коли скидаються денні ліміти: найближча північ за UTC."""
-    tomorrow = datetime.now(UTC).date() + timedelta(days=1)
+    tomorrow = today_utc() + timedelta(days=1)
     return datetime.combine(tomorrow, time.min, tzinfo=UTC)
 
 
