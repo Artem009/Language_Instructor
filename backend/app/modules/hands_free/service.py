@@ -145,9 +145,7 @@ async def touch_session(
 
 
 async def get_seconds_by_day(
-    db: AsyncSession, *, user_id: int, date_from: date, date_to: date, tz: str
+    db: AsyncSession, *, user_id: int, days: list[tuple[date, datetime, datetime]]
 ) -> dict[date, int]:
-    """Секунди режиму розмови по днях у часовому поясі tz (для статистики)."""
-    return await HandsFreeSessionRepository(db).get_seconds_by_day(
-        user_id=user_id, date_from=date_from, date_to=date_to, tz=tz
-    )
+    """Секунди режиму розмови по днях (межі днів передає викликач), для статистики."""
+    return await HandsFreeSessionRepository(db).get_seconds_by_day(user_id=user_id, days=days)

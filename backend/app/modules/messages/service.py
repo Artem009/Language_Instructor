@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -349,9 +349,7 @@ async def get_room_messages(
 
 
 async def count_messages_by_day(
-    db: AsyncSession, *, user_id: int, date_from: date, date_to: date, tz: str
+    db: AsyncSession, *, user_id: int, days: list[tuple[date, datetime, datetime]]
 ) -> dict[date, tuple[int, int]]:
-    """Репліки по днях у часовому поясі tz: день -> (користувача, Ельзи)."""
-    return await MessageRepository(db).count_by_day(
-        user_id=user_id, date_from=date_from, date_to=date_to, tz=tz
-    )
+    """Репліки по днях (межі днів передає викликач): день -> (користувача, Ельзи)."""
+    return await MessageRepository(db).count_by_day(user_id=user_id, days=days)

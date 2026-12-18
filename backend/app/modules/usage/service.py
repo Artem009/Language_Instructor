@@ -1,4 +1,5 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -119,20 +120,28 @@ async def get_user_stats(
     if date_from > date_to or (date_to - date_from).days + 1 > STATS_MAX_DAYS:
         raise InvalidStatsRange
 
+    # ===================== DAY BOUNDS IN USER'S TIME ZONE =====================
+    # Межі рахує Python (zoneinfo + пакет tzdata), а не Postgres: браузери можуть
+    # надіслати старі назви поясів (Europe/Kiev), яких у системній базі поясів немає.
+    zone = ZoneInfo(tz)
+    bounds: list[tuple[date, datetime, datetime]] = []
+    day = date_from
+    while day <= date_to:
+        next_day = day + timedelta(days=1)
+        bounds.append(
+            (day, datetime.combine(day, time.min, zone), datetime.combine(next_day, time.min, zone))
+        )
+        day = next_day
+
     # ===================== COUNT MESSAGES BY DAY =====================
-    messages = await messages_service.count_messages_by_day(
-        db, user_id=user_id, date_from=date_from, date_to=date_to, tz=tz
-    )
+    messages = await messages_service.count_messages_by_day(db, user_id=user_id, days=bounds)
 
     # ===================== SUM HANDS-FREE TIME BY DAY =====================
-    hands_free = await hands_free_service.get_seconds_by_day(
-        db, user_id=user_id, date_from=date_from, date_to=date_to, tz=tz
-    )
+    hands_free = await hands_free_service.get_seconds_by_day(db, user_id=user_id, days=bounds)
 
     # ===================== FILL EVERY DAY AND TOTALS =====================
     days: list[DayStats] = []
-    day = date_from
-    while day <= date_to:
+    for day, _, _ in bounds:
         user_count, assistant_count = messages.get(day, (0, 0))
         days.append(
             DayStats(
@@ -142,7 +151,6 @@ async def get_user_stats(
                 hands_free_seconds=hands_free.get(day, 0),
             )
         )
-        day += timedelta(days=1)
     totals = StatsTotals(
         user_messages=sum(d.user_messages for d in days),
         assistant_messages=sum(d.assistant_messages for d in days),

@@ -78,19 +78,18 @@ class HandsFreeSessionRepository:
 
 
     async def get_seconds_by_day(
-        self, *, user_id: int, date_from: date, date_to: date, tz: str
+        self, *, user_id: int, days: list[tuple[date, datetime, datetime]]
     ) -> dict[date, int]:
-        """Секунди режиму розмови по днях у часовому поясі tz за [date_from, date_to].
-        Сесія через північ ділиться між днями; у незакритої кінець = last_activity_at.
-        Дні без сесій відсутні."""
+        """Секунди режиму розмови по днях: days = (день, початок, кінець) з межами дня
+        в часовому поясі користувача. Сесія через північ ділиться між днями; у незакритої
+        кінець = last_activity_at. Дні без сесій відсутні."""
         rows = await self.db.execute(
             text(
                 """
                 WITH days AS (
-                    SELECT d::date AS day,
-                           (d::date::timestamp AT TIME ZONE :tz) AS day_start,
-                           ((d::date + 1)::timestamp AT TIME ZONE :tz) AS day_end
-                    FROM generate_series(CAST(:date_from AS date), CAST(:date_to AS date), interval '1 day') AS d
+                    SELECT * FROM unnest(
+                        CAST(:days AS date[]), CAST(:starts AS timestamptz[]), CAST(:ends AS timestamptz[])
+                    ) AS t(day, day_start, day_end)
                 )
                 SELECT days.day,
                        sum(extract(epoch FROM
@@ -104,6 +103,11 @@ class HandsFreeSessionRepository:
                 GROUP BY days.day
                 """
             ),
-            {"user_id": user_id, "date_from": date_from, "date_to": date_to, "tz": tz},
+            {
+                "user_id": user_id,
+                "days": [d for d, _, _ in days],
+                "starts": [start for _, start, _ in days],
+                "ends": [end for _, _, end in days],
+            },
         )
         return {row.day: int(row.seconds) for row in rows}

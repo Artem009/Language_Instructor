@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,24 +77,39 @@ class MessageRepository:
         await self.db.execute(delete(Message).where(Message.room_id == room_id))
 
     async def count_by_day(
-        self, *, user_id: int, date_from: date, date_to: date, tz: str
+        self, *, user_id: int, days: list[tuple[date, datetime, datetime]]
     ) -> dict[date, tuple[int, int]]:
-        """Репліки по днях у часовому поясі tz за [date_from, date_to]:
-        день -> (повідомлення користувача, відповіді AI в його кімнатах). Дні без реплік відсутні."""
+        """Репліки по днях: days = (день, початок, кінець) з межами дня в часовому поясі
+        користувача. День -> (повідомлення користувача, відповіді AI в його кімнатах).
+        Дні без реплік відсутні."""
         rows = await self.db.execute(
             text(
                 """
-                SELECT (m.created_at AT TIME ZONE :tz)::date AS day,
+                WITH days AS (
+                    SELECT * FROM unnest(
+                        CAST(:days AS date[]), CAST(:starts AS timestamptz[]), CAST(:ends AS timestamptz[])
+                    ) AS t(day, day_start, day_end)
+                )
+                SELECT days.day,
                        count(*) FILTER (WHERE m.role = 'user') AS user_count,
                        count(*) FILTER (WHERE m.role = 'assistant') AS assistant_count
-                FROM messages m
+                FROM days
+                JOIN messages m
+                  ON m.created_at >= days.day_start AND m.created_at < days.day_end
                 JOIN room_members rm ON rm.room_id = m.room_id AND rm.user_id = :user_id
-                WHERE ((m.role = 'user' AND m.user_id = :user_id) OR m.role = 'assistant')
-                  AND m.created_at >= (CAST(:date_from AS date)::timestamp AT TIME ZONE :tz)
-                  AND m.created_at < ((CAST(:date_to AS date) + 1)::timestamp AT TIME ZONE :tz)
-                GROUP BY day
+                WHERE (m.role = 'user' AND m.user_id = :user_id) OR m.role = 'assistant'
+                GROUP BY days.day
                 """
             ),
-            {"user_id": user_id, "date_from": date_from, "date_to": date_to, "tz": tz},
+            {"user_id": user_id, **_days_params(days)},
         )
         return {row.day: (row.user_count, row.assistant_count) for row in rows}
+
+
+def _days_params(days: list[tuple[date, datetime, datetime]]) -> dict[str, list]:
+    """Межі днів трьома масивами для unnest у SQL."""
+    return {
+        "days": [d for d, _, _ in days],
+        "starts": [s for _, s, _ in days],
+        "ends": [e for _, _, e in days],
+    }
