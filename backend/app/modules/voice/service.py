@@ -49,6 +49,8 @@ async def voice_message(
             "audio": audio,
             "mime": mime,
             "duration_seconds": duration_seconds,
+            # Кнопка мікрофона рахується в ліміт повідомлень, режим розмови ні
+            "count_message": hands_free_session_id is None,
         },
         config={"configurable": {"db": db}},
     )

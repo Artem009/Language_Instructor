@@ -12,6 +12,7 @@ from app.modules.messages.schemas import (
 )
 from app.modules.messages.service import MESSAGES_LIMIT_DEFAULT, MESSAGES_LIMIT_MAX
 from app.modules.sessions.dependencies import get_current_user
+from app.modules.usage.service import DailyMessagesLimitReached
 from app.modules.users.schemas import UserRead
 
 # Повідомлення завжди в межах кімнати: room_id обов'язковий у шляху.
@@ -24,6 +25,14 @@ def _room_not_found() -> HTTPException:
 
 def _message_not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
+
+
+def messages_limit_error(exc: DailyMessagesLimitReached) -> HTTPException:
+    """429: денний ліміт повідомлень плану вичерпано (нічого не збережено)."""
+    return HTTPException(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        {"message": "Daily message limit reached", "limit": exc.limit},
+    )
 
 
 def ai_reply_failed_error(exc: service.AIReplyFailed) -> HTTPException:
@@ -50,6 +59,7 @@ async def create_message(
     """Повідомлення поточного користувача (role = user) і відповідь AI (role = assistant).
 
     Повідомлення користувача зберігається до виклику AI, тож при 502/503 воно вже в базі.
+    429, якщо денний ліміт повідомлень плану вичерпано (нічого не збережено).
     """
     try:
         return await service.create_message(
@@ -57,6 +67,8 @@ async def create_message(
         )
     except service.NotRoomMember:
         raise _room_not_found()
+    except DailyMessagesLimitReached as exc:
+        raise messages_limit_error(exc)
     except service.AIReplyFailed as exc:
         raise ai_reply_failed_error(exc)
 
