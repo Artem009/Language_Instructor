@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     default_target_language: str = "en"
     default_native_language: str = "uk"
     default_level: CefrLevel = CefrLevel.B1
+    # Код тарифного плану нового користувача (plans.code). Ліміти самого плану живуть у БД.
+    default_plan: str = "free"
 
     # ===================== FSRS: повторення слів у картках =====================
     # Бажана ймовірність згадати слово в день повторення (0.9 = 90%). Вище = частіші повторення.
