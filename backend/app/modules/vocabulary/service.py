@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed, translate_word
 from app.modules.plans import service as plans_service
+from app.modules.plans.limits import LimitCode, PlanLimitReached
 from app.modules.rooms.models import VocabMode
 from app.modules.users.repository import UserRepository
 from app.modules.vocabulary.models import ReviewRating, Vocabulary, VocabularyState
@@ -41,12 +42,10 @@ class WordNotInTargetLanguage(Exception):
     """AI визначив, що слово не з мови, яку вивчає користувач: нічого не збережено (назовні 422)."""
 
 
-class DictionaryLimitReached(Exception):
+class DictionaryLimitReached(PlanLimitReached):
     """У словнику вже стільки слів, скільки дозволяє план: нічого не збережено (назовні 429)."""
 
-    def __init__(self, *, limit: int) -> None:
-        super().__init__(f"dictionary limit {limit} reached")
-        self.limit = limit
+    code = LimitCode.DICTIONARY_WORDS
 
 
 async def _check_dictionary_limit(db: AsyncSession, *, user_id: int) -> None:
@@ -56,8 +55,9 @@ async def _check_dictionary_limit(db: AsyncSession, *, user_id: int) -> None:
     limit = plan.dictionary_words_limit
     if limit is None:
         return
-    if await VocabularyRepository(db).count(user_id=user_id) >= limit:
-        raise DictionaryLimitReached(limit=limit)
+    count = await VocabularyRepository(db).count(user_id=user_id)
+    if count >= limit:
+        raise DictionaryLimitReached(limit=limit, used=count, plan=plan.code)
 
 
 class TranslationFailed(Exception):

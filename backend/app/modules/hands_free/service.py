@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.hands_free.repository import HandsFreeSessionRepository
 from app.modules.hands_free.schemas import HandsFreeStarted, HandsFreeUsage
 from app.modules.plans import service as plans_service
+from app.modules.plans.limits import LimitCode, PlanLimitReached
 from app.modules.room_members import service as room_members_service
 from app.modules.usage.service import today_utc
 
@@ -21,21 +22,32 @@ class HandsFreeSessionNotActive(Exception):
     """Сесії немає, вона чужа, з іншої кімнати або вже закрита."""
 
 
-class HandsFreeLimitReached(Exception):
-    """Денний ліміт хвилин режиму розмови вичерпано."""
+class HandsFreeLimitReached(PlanLimitReached):
+    """Денний ліміт хвилин режиму розмови вичерпано (limit / used у секундах)."""
 
-    def __init__(self, *, limit_seconds: int, used_seconds_today: int) -> None:
-        super().__init__(f"hands-free limit {limit_seconds}s reached")
-        self.limit_seconds = limit_seconds
-        self.used_seconds_today = used_seconds_today
-
-
-def _is_exhausted(usage: HandsFreeUsage) -> bool:
-    return usage.limit_seconds is not None and usage.used_seconds_today >= usage.limit_seconds
+    code = LimitCode.DAILY_HANDS_FREE
 
 
 async def get_usage(db: AsyncSession, *, user_id: int) -> HandsFreeUsage:
     """Секунди в режимі розмови за сьогодні (UTC) і денний ліміт плану в секундах."""
+    usage, _ = await _get_usage_and_plan(db, user_id=user_id)
+    return usage
+
+
+async def _check_limit(db: AsyncSession, *, user_id: int) -> HandsFreeUsage:
+    """Використання за сьогодні; ліміт вичерпано -> HandsFreeLimitReached."""
+    usage, plan_code = await _get_usage_and_plan(db, user_id=user_id)
+    if usage.limit_seconds is not None and usage.used_seconds_today >= usage.limit_seconds:
+        raise HandsFreeLimitReached(
+            limit=usage.limit_seconds, used=usage.used_seconds_today, plan=plan_code
+        )
+    return usage
+
+
+async def _get_usage_and_plan(
+    db: AsyncSession, *, user_id: int
+) -> tuple[HandsFreeUsage, str]:
+    """Використання за сьогодні й код плану користувача."""
     # ========================== HANDS-FREE USAGE ==========================
 
     # ===================== SUM TODAY'S SESSIONS =====================
@@ -48,11 +60,12 @@ async def get_usage(db: AsyncSession, *, user_id: int) -> HandsFreeUsage:
     plan = await plans_service.get_user_plan(db, user_id=user_id)
     minutes = plan.daily_voice_minutes_limit
 
-    # ===================== RETURN USAGE =====================
-    return HandsFreeUsage(
+    # ===================== RETURN USAGE AND PLAN CODE =====================
+    usage = HandsFreeUsage(
         used_seconds_today=used,
         limit_seconds=None if minutes is None else minutes * 60,
     )
+    return usage, plan.code
 
 
 async def start_session(db: AsyncSession, *, user_id: int, room_id: int) -> HandsFreeStarted:
@@ -71,9 +84,7 @@ async def start_session(db: AsyncSession, *, user_id: int, room_id: int) -> Hand
     await db.commit()
 
     # ===================== CHECK DAILY LIMIT =====================
-    usage = await get_usage(db, user_id=user_id)
-    if _is_exhausted(usage):
-        raise HandsFreeLimitReached(**usage.model_dump())
+    await _check_limit(db, user_id=user_id)
 
     # ===================== OPEN NEW SESSION =====================
     session = await repository.add(user_id=user_id, room_id=room_id)
@@ -113,14 +124,13 @@ async def register_activity(
     await db.commit()
 
     # ===================== CHECK DAILY LIMIT =====================
-    usage = await get_usage(db, user_id=user_id)
-    if not _is_exhausted(usage):
-        return
-
-    # ===================== LIMIT REACHED: CLOSE SESSION =====================
-    await repository.end(session_id=session_id, user_id=user_id)
-    await db.commit()
-    raise HandsFreeLimitReached(**usage.model_dump())
+    try:
+        await _check_limit(db, user_id=user_id)
+    except HandsFreeLimitReached:
+        # ===================== LIMIT REACHED: CLOSE SESSION =====================
+        await repository.end(session_id=session_id, user_id=user_id)
+        await db.commit()
+        raise
 
 
 async def touch_session(

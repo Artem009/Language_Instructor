@@ -35,7 +35,7 @@ async def add_word(
     """Додає слово в базовій формі з AI-перекладом.
 
     409: слово вже є (у detail.word саме слово). 422: слово не з мови, яку
-    користувач вивчає. 429: у словнику вже стільки слів, скільки дозволяє план
+    користувач вивчає. 429 (опис ліміту, code = dictionary_words): у словнику вже стільки слів, скільки дозволяє план
     (перевіряється до AI-перекладу; видалене слово звільняє місце).
     503: AI не налаштований, 502: AI не відповів.
     У разі 422/429/502/503 слово не збережене.
@@ -55,11 +55,6 @@ async def add_word(
                 "message": "Word already in vocabulary",
                 "word": exc.word.model_dump(mode="json"),
             },
-        )
-    except service.DictionaryLimitReached as exc:
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            {"message": "Dictionary word limit reached", "limit": exc.limit},
         )
     except service.WordNotInTargetLanguage:
         raise HTTPException(

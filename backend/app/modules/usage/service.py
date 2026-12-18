@@ -3,15 +3,14 @@ from datetime import UTC, date, datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.plans import service as plans_service
+from app.modules.plans.limits import LimitCode, PlanLimitReached
 from app.modules.usage.repository import DailyUsageRepository
 
 
-class DailyMessagesLimitReached(Exception):
+class DailyMessagesLimitReached(PlanLimitReached):
     """Денний ліміт повідомлень плану вичерпано."""
 
-    def __init__(self, *, limit: int) -> None:
-        super().__init__(f"daily messages limit {limit} reached")
-        self.limit = limit
+    code = LimitCode.DAILY_MESSAGES
 
 
 def today_utc() -> date:
@@ -31,8 +30,9 @@ async def check_messages_limit(db: AsyncSession, *, user_id: int) -> None:
         return
 
     # ===================== COMPARE WITH TODAY'S COUNT =====================
-    if await get_today_messages_count(db, user_id=user_id) >= limit:
-        raise DailyMessagesLimitReached(limit=limit)
+    count = await get_today_messages_count(db, user_id=user_id)
+    if count >= limit:
+        raise DailyMessagesLimitReached(limit=limit, used=count, plan=plan.code)
 
 
 async def count_message(db: AsyncSession, *, user_id: int) -> int:
@@ -53,7 +53,8 @@ async def count_message(db: AsyncSession, *, user_id: int) -> int:
     # ===================== CHECK LIMIT =====================
     limit = plan.daily_messages_limit
     if limit is not None and count > limit:
-        raise DailyMessagesLimitReached(limit=limit)
+        # Це повідомлення не збережеться (rollback), тож використано рівно ліміт.
+        raise DailyMessagesLimitReached(limit=limit, used=limit, plan=plan.code)
     return count
 
 

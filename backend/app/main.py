@@ -12,6 +12,7 @@ from app.modules.hands_free.router import router as hands_free_router
 from app.modules.health.router import router as health_router
 from app.modules.languages.router import router as languages_router
 from app.modules.messages.router import router as messages_router
+from app.modules.plans.limits import PlanLimitReached, plan_limit_handler
 from app.modules.rooms.router import router as rooms_router
 from app.modules.users.router import router as users_router
 from app.modules.vocabulary.router import router as vocabulary_router
@@ -37,6 +38,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Будь-який вичерпаний ліміт плану -> 429 з однаковим описом (app/modules/plans/limits.py).
+app.add_exception_handler(PlanLimitReached, plan_limit_handler)
 
 # Кожен модуль (app/modules/<name>/) має свій router; підключаємо їх тут.
 app.include_router(health_router)
