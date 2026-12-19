@@ -33,6 +33,7 @@ from app.modules.tts.service import (
     TtsTextTooLong,
     synthesize_speech,
 )
+from app.modules.usage.service import check_messages_limit
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,9 @@ class VoiceState(TypedDict, total=False):
     audio: bytes
     mime: str
     duration_seconds: float | None
+    # True = кнопка мікрофона (рахується в денний ліміт повідомлень);
+    # False = режим розмови (його обмежують хвилини, не повідомлення)
+    count_message: bool
     # Результати кроків
     transcript: str
     user_message: MessageRead
@@ -66,9 +70,12 @@ def _db(config: RunnableConfig) -> AsyncSession:
 
 
 async def check_member(state: VoiceState, config: RunnableConfig) -> VoiceState:
-    """Кімната існує й користувач її учасник, інакше NotRoomMember (до платного STT)."""
+    """Кімната існує й користувач її учасник, інакше NotRoomMember (до платного STT).
+    Для кнопки мікрофона ще й денний ліміт повідомлень не вичерпано (DailyMessagesLimitReached)."""
     if not await is_member(_db(config), room_id=state["room_id"], user_id=state["user_id"]):
         raise NotRoomMember
+    if state.get("count_message"):
+        await check_messages_limit(_db(config), user_id=state["user_id"])
     return {}
 
 
@@ -102,7 +109,11 @@ async def save_user_message_node(state: VoiceState, config: RunnableConfig) -> V
     except ValidationError as exc:
         raise TranscriptTooLong from exc
     message = await save_user_message(
-        _db(config), room_id=state["room_id"], user_id=state["user_id"], data=data
+        _db(config),
+        room_id=state["room_id"],
+        user_id=state["user_id"],
+        data=data,
+        count_toward_limit=state.get("count_message", False),
     )
     return {"user_message": message}
 

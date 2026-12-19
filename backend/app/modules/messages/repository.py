@@ -1,4 +1,6 @@
-from sqlalchemy import delete, select
+from datetime import date, datetime
+
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.messages.models import Message
@@ -73,3 +75,41 @@ class MessageRepository:
     async def delete_by_room_id(self, *, room_id: int) -> None:
         """Видаляє всі повідомлення кімнати (без commit)."""
         await self.db.execute(delete(Message).where(Message.room_id == room_id))
+
+    async def count_by_day(
+        self, *, user_id: int, days: list[tuple[date, datetime, datetime]]
+    ) -> dict[date, tuple[int, int]]:
+        """Репліки по днях: days = (день, початок, кінець) з межами дня в часовому поясі
+        користувача. День -> (повідомлення користувача, відповіді AI в його кімнатах).
+        Дні без реплік відсутні."""
+        rows = await self.db.execute(
+            text(
+                """
+                WITH days AS (
+                    SELECT * FROM unnest(
+                        CAST(:days AS date[]), CAST(:starts AS timestamptz[]), CAST(:ends AS timestamptz[])
+                    ) AS t(day, day_start, day_end)
+                )
+                SELECT days.day,
+                       count(*) FILTER (WHERE m.role = 'user') AS user_count,
+                       count(*) FILTER (WHERE m.role = 'assistant') AS assistant_count
+                FROM days
+                JOIN messages m
+                  ON m.created_at >= days.day_start AND m.created_at < days.day_end
+                JOIN room_members rm ON rm.room_id = m.room_id AND rm.user_id = :user_id
+                WHERE (m.role = 'user' AND m.user_id = :user_id) OR m.role = 'assistant'
+                GROUP BY days.day
+                """
+            ),
+            {"user_id": user_id, **_days_params(days)},
+        )
+        return {row.day: (row.user_count, row.assistant_count) for row in rows}
+
+
+def _days_params(days: list[tuple[date, datetime, datetime]]) -> dict[str, list]:
+    """Межі днів трьома масивами для unnest у SQL."""
+    return {
+        "days": [d for d, _, _ in days],
+        "starts": [s for _, s, _ in days],
+        "ends": [e for _, _, e in days],
+    }

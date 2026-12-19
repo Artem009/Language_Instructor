@@ -1,3 +1,5 @@
+from datetime import date, datetime
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.prompts import build_system_prompt, build_vocab_training_prompt
@@ -15,6 +17,7 @@ from app.modules.messages.schemas import (
 from app.modules.languages.service import get_language
 from app.modules.room_members.service import is_member
 from app.modules.rooms.service import get_room
+from app.modules.usage import service as usage_service
 from app.modules.users.service import get_user
 from app.modules.vocabulary.service import get_training_words
 
@@ -140,13 +143,28 @@ async def generate_assistant_reply(
 
 
 async def save_user_message(
-    db: AsyncSession, *, room_id: int, user_id: int, data: MessageCreate
+    db: AsyncSession,
+    *,
+    room_id: int,
+    user_id: int,
+    data: MessageCreate,
+    count_toward_limit: bool = False,
 ) -> MessageRead:
     """Зберігає й комітить повідомлення користувача (role = user). Членство не перевіряє.
 
     Комітимо до виклику AI: якщо AI впаде, повідомлення користувача не загубиться.
+    count_toward_limit: зарахувати в денний лічильник повідомлень у тій самій транзакції;
+    понад ліміт плану нічого не зберігається, летить DailyMessagesLimitReached.
     """
     # ========================== SAVE USER MESSAGE ==========================
+
+    # ===================== COUNT TOWARD DAILY LIMIT =====================
+    if count_toward_limit:
+        try:
+            await usage_service.count_message(db, user_id=user_id)
+        except usage_service.DailyMessagesLimitReached:
+            await db.rollback()
+            raise
 
     # ===================== ADD MESSAGE =====================
     message = await MessageRepository(db).add(
@@ -166,16 +184,17 @@ async def save_user_message(
 async def create_message(
     db: AsyncSession, *, room_id: int, user_id: int, data: MessageCreate
 ) -> MessageExchange:
-    """Зберігає повідомлення користувача (role = user) і відповідь AI на нього."""
+    """Зберігає повідомлення користувача (role = user) і відповідь AI на нього.
+    Повідомлення рахується в денний ліміт плану (понад ліміт: DailyMessagesLimitReached)."""
     # ========================== CREATE MESSAGE ==========================
 
     # ===================== CHECK USER IS ROOM MEMBER =====================
     if not await is_member(db, room_id=room_id, user_id=user_id):
         raise NotRoomMember
 
-    # ===================== SAVE AND COMMIT USER MESSAGE =====================
+    # ===================== SAVE, COUNT AND COMMIT USER MESSAGE =====================
     user_message = await save_user_message(
-        db, room_id=room_id, user_id=user_id, data=data
+        db, room_id=room_id, user_id=user_id, data=data, count_toward_limit=True
     )
 
     # ===================== GET AI REPLY =====================
@@ -327,3 +346,10 @@ async def get_room_messages(
 
     # ===================== RETURN MESSAGES =====================
     return [MessageRead.model_validate(m) for m in messages]
+
+
+async def count_messages_by_day(
+    db: AsyncSession, *, user_id: int, days: list[tuple[date, datetime, datetime]]
+) -> dict[date, tuple[int, int]]:
+    """Репліки по днях (межі днів передає викликач): день -> (користувача, Ельзи)."""
+    return await MessageRepository(db).count_by_day(user_id=user_id, days=days)

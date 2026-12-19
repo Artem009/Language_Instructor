@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.modules.hands_free.service import HandsFreeSessionNotActive
 from app.modules.messages.router import ai_reply_failed_error
 from app.modules.messages.service import AIReplyFailed, NotRoomMember
 from app.modules.sessions.dependencies import get_current_session, get_current_user
@@ -38,6 +39,9 @@ async def voice_message(
     room_id: int,
     audio: UploadFile = File(..., description="Запис голосу (webm/opus з MediaRecorder тощо)"),
     duration_seconds: float | None = Form(None, description="Тривалість запису за таймером клієнта"),
+    hands_free_session_id: int | None = Form(
+        None, description="id сесії режиму розмови (з POST /hands-free/start); без нього це кнопка мікрофона"
+    ),
     user: UserRead = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -46,6 +50,11 @@ async def voice_message(
     Повертає обидва повідомлення й аудіо відповіді в base64 (None, якщо TTS не вдався).
     Помилки:
     - 404 кімнати немає або користувач не учасник;
+    - 429 (опис ліміту, code = daily_messages) денний ліміт повідомлень вичерпано (лише кнопка мікрофона, без
+      hands_free_session_id; перевіряється до STT, нічого не збережено);
+    - 409 hands_free_session_id не відкрита сесія цього користувача в цій кімнаті;
+    - 429 (code = daily_hands_free) денний ліміт хвилин режиму розмови вичерпано (з hands_free_session_id;
+      сесія закривається, нічого не збережено);
     - 413 файл більший за VOICE_MAX_AUDIO_MB;
     - 415 невідомий формат аудіо;
     - 422 порожній файл, запис довший за VOICE_MAX_DURATION_SECONDS, тиша (нічого не розпізнано)
@@ -69,9 +78,12 @@ async def voice_message(
             audio=data,
             mime=audio.content_type or "",
             duration_seconds=duration_seconds,
+            hands_free_session_id=hands_free_session_id,
         )
     except NotRoomMember:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Room not found")
+    except HandsFreeSessionNotActive:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Hands-free session is not active")
     except AudioTooLarge:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Audio file is too large")
     except UnsupportedAudioFormat:

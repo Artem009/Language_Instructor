@@ -16,6 +16,14 @@ const base = {
 export const WaveIcon = (p: IconProps) => (
   <svg {...base} {...p}><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
 )
+// Стовпчики: статистика.
+export const ChartIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M4 20h16" /><path d="M7 16v-5M12 16V6M17 16v-8" /></svg>
+)
+// Корона: тарифи.
+export const CrownIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M3.5 8.5 7.5 12 12 5l4.5 7 4-3.5-1.8 9.5H5.3Z" /><path d="M5.5 21h13" /></svg>
+)
 export const UserIcon = (p: IconProps) => (
   <svg {...base} {...p}><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></svg>
 )

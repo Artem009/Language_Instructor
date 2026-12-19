@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, ForeignKey, String
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -29,3 +29,5 @@ class User(Base):
     )
     # Рівень цільової мови (CefrLevel)
     level: Mapped[str] = mapped_column(String(2))
+    # Тарифний план (таблиця plans). План, у якому є користувачі, видалити не можна.
+    plan_id: Mapped[int] = mapped_column(Integer, ForeignKey("plans.id"))

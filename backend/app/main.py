@@ -8,10 +8,14 @@ from app.core.config import settings
 from app.core.database import engine
 from app.core.redis import redis_client
 from app.modules.ai.prompts import get_system_prompt
+from app.modules.hands_free.router import router as hands_free_router
 from app.modules.health.router import router as health_router
 from app.modules.languages.router import router as languages_router
 from app.modules.messages.router import router as messages_router
+from app.modules.plans.limits import PlanLimitReached, plan_limit_handler
+from app.modules.plans.router import router as plans_router
 from app.modules.rooms.router import router as rooms_router
+from app.modules.usage.router import router as usage_router
 from app.modules.users.router import router as users_router
 from app.modules.vocabulary.router import router as vocabulary_router
 from app.modules.voice.router import config_router as voice_config_router
@@ -37,12 +41,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Будь-який вичерпаний ліміт плану -> 429 з однаковим описом (app/modules/plans/limits.py).
+app.add_exception_handler(PlanLimitReached, plan_limit_handler)
+
 # Кожен модуль (app/modules/<name>/) має свій router; підключаємо їх тут.
 app.include_router(health_router)
 app.include_router(users_router)
+app.include_router(usage_router)
+app.include_router(plans_router)
 app.include_router(languages_router)
 app.include_router(rooms_router)
 app.include_router(messages_router)
 app.include_router(voice_router)
 app.include_router(voice_config_router)
+app.include_router(hands_free_router)
 app.include_router(vocabulary_router)
