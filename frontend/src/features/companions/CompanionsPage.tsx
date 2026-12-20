@@ -32,6 +32,7 @@ import {
   type Personality,
   type Voice,
 } from './api'
+import { CompanionAvatar as Avatar } from './CompanionAvatar'
 import { useVoicePreview } from './useVoicePreview'
 
 type Data = { companions: Companion[]; personalities: Personality[]; voices: Voice[] }
@@ -41,11 +42,6 @@ type Editing = null | { mode: 'new' } | { mode: 'edit'; companion: Companion }
 
 // Голоси за замовчуванням, як на сервері (DEFAULT_VOICES).
 const DEFAULT_VOICES: Record<Gender, string> = { female: 'Leda', male: 'Achird' }
-
-const AVATAR_COLORS: Record<Gender, string> = {
-  female: 'from-fuchsia-500 to-rose-400',
-  male: 'from-sky-500 to-indigo-500',
-}
 
 // Сторінка «Персонажі»: список персонажів (один активний) і конструктор створення/редагування.
 export function CompanionsPage() {
@@ -177,16 +173,6 @@ export function CompanionsPage() {
         )}
       </div>
     </>
-  )
-}
-
-function Avatar({ name, gender, size = 'size-12 text-lg' }: { name: string; gender: Gender; size?: string }) {
-  return (
-    <div
-      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br font-semibold text-white ${AVATAR_COLORS[gender]} ${size}`}
-    >
-      {name.trim().charAt(0).toUpperCase() || '?'}
-    </div>
   )
 }
 

@@ -31,6 +31,7 @@ import { useWakeLock } from './useWakeLock'
 import { ReadableText, type PickedWord } from '../vocabulary/ReadableText'
 import { WordPopup } from '../vocabulary/WordPopup'
 import { useReadingMode } from '../vocabulary/useReadingMode'
+import { CompanionSwitcher } from '../companions/CompanionSwitcher'
 import { VocabModeMenu } from '../vocabulary/VocabModeMenu'
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
@@ -418,6 +419,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
         title={room.title}
         action={
           <>
+            <CompanionSwitcher />
             <VocabModeMenu mode={room.vocab_mode} onChange={changeVocabMode} />
             <ReadingToggle
               on={reading}
