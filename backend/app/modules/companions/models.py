@@ -47,6 +47,10 @@ class Companion(Base):
     voice: Mapped[str] = mapped_column(
         ForeignKey("tts_voices.code", onupdate="CASCADE"), index=True
     )
+    # Характер (personalities.id): видимий або прихований, проставлений SQL-запитом
+    personality_id: Mapped[int] = mapped_column(
+        ForeignKey("personalities.id"), index=True
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean, server_default=text("false"), default=False
     )

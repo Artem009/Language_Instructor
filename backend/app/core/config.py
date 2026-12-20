@@ -21,8 +21,6 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     ai_model: str = "claude-haiku-5-5"
     ai_max_tokens: int = 4096
-    # Персона співрозмовника: назва файлу з app/modules/ai/personas/ без .md. Порожньо = без системного промпту.
-    ai_persona: str = "friend"
     # Модель для перекладу слів у словник (коротка структурована відповідь).
     translation_model: str = "claude-haiku-5-5"
 

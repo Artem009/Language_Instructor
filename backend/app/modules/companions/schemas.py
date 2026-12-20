@@ -34,6 +34,8 @@ class CompanionCreate(BaseModel):
     gender: CompanionGender = CompanionGender.FEMALE
     # Голос з GET /tts-voices тієї самої статі; без нього: голос за замовчуванням для статі
     voice: str | None = Field(default=None, min_length=1, max_length=32)
+    # Характер з GET /personalities (лише видимий); без нього: характер за замовчуванням
+    personality_id: int | None = None
 
     @field_validator("name")
     @classmethod
@@ -49,6 +51,8 @@ class CompanionUpdate(BaseModel):
     # Якщо змінили стать без голосу, а поточний голос іншої статі, голос стає
     # голосом за замовчуванням для нової статі.
     voice: str | None = Field(default=None, min_length=1, max_length=32)
+    # Видимий характер або той, що вже стоїть у персонажа (навіть прихований)
+    personality_id: int | None = None
 
     @field_validator("name")
     @classmethod
@@ -65,5 +69,6 @@ class CompanionRead(BaseModel):
     name: str
     gender: CompanionGender
     voice: str
+    personality_id: int
     is_active: bool
     created_at: datetime

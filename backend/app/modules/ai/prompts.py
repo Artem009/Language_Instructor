@@ -1,20 +1,8 @@
-import re
-from functools import lru_cache
-from pathlib import Path
-
-from app.core.config import settings
-
-# Тексти персон лежать поруч: app/modules/ai/personas/<назва>.md
-PERSONAS_DIR = Path(__file__).resolve().parent / "personas"
-
-_PERSONA_NAME = re.compile(r"^[a-z0-9_-]+$")
-
-
 # Плейсхолдери в шаблоні промпту і в тексті характеру; значення беруться з
 # активного персонажа (companions) і профілю користувача.
 COMPANION_NAME_PLACEHOLDER = "{companion_name}"  # ім'я персонажа ("Elsa")
 COMPANION_GENDER_PLACEHOLDER = "{companion_gender}"  # речення про стать персонажа (GENDER_PROMPTS)
-PERSONALITY_PLACEHOLDER = "{personality}"  # текст характеру (поки файл з AI_PERSONA)
+PERSONALITY_PLACEHOLDER = "{personality}"  # текст характеру (personalities.prompt)
 USER_NAME_PLACEHOLDER = "{user_name}"
 TARGET_LANGUAGE_PLACEHOLDER = "{target_language}"  # мова, яку вивчає (англійська назва з languages)
 NATIVE_LANGUAGE_PLACEHOLDER = "{native_language}"  # рідна мова (англійська назва з languages)
@@ -73,58 +61,25 @@ GENDER_PROMPTS = {
 }
 
 
-class PersonaNotFound(Exception):
-    """AI_PERSONA у .env вказує на характер, файлу якого немає (або назва некоректна)."""
-
-
-@lru_cache
-def get_personality_text() -> str | None:
-    """Текст характеру співрозмовника: файл app/modules/ai/personas/<AI_PERSONA>.md.
-
-    Читається один раз (кеш до перезапуску застосунку). Порожній AI_PERSONA = без
-    системного промпту. (Згодом характер переїде в таблицю personalities.)
-    """
-    # ========================== GET PERSONALITY TEXT ==========================
-
-    # ===================== CHECK PERSONA IS SET =====================
-    name = settings.ai_persona.strip()
-    if not name:
-        return None
-
-    # ===================== VALIDATE PERSONA NAME =====================
-    if not _PERSONA_NAME.match(name):
-        raise PersonaNotFound(f"Некоректна назва персони AI_PERSONA={name!r}")
-
-    # ===================== READ PERSONA FILE =====================
-    path = PERSONAS_DIR / f"{name}.md"
-    if not path.is_file():
-        raise PersonaNotFound(f"Файл персони не знайдено: {path}")
-    text = path.read_text(encoding="utf-8").strip()
-    return text or None
-
-
 def build_system_prompt(
     *,
     companion_name: str,
     companion_gender: str,
+    personality: str,
     user_name: str,
     target_language: str,
     native_language: str,
     level: str,
-) -> str | None:
+) -> str:
     """Системний промпт: каркас COMPANION_PROMPT_TEMPLATE + характер, плейсхолдери ->
-    дані активного персонажа й профілю користувача. companion_gender: "female" | "male".
+    дані активного персонажа й профілю користувача. companion_gender: "female" | "male";
+    personality: текст характеру з personalities.prompt.
     Мови передаються назвами англійською ("English", "Ukrainian"), бо промпт англійською."""
     # ========================== BUILD SYSTEM PROMPT ==========================
 
-    # ===================== GET PERSONALITY TEXT =====================
-    personality = get_personality_text()
-    if not personality:
-        return None
-
     # ===================== FILL TEMPLATE =====================
     # Спершу вставляємо характер: у ньому теж можуть бути плейсхолдери.
-    prompt = COMPANION_PROMPT_TEMPLATE.replace(PERSONALITY_PLACEHOLDER, personality)
+    prompt = COMPANION_PROMPT_TEMPLATE.replace(PERSONALITY_PLACEHOLDER, personality.strip())
     return (
         prompt.replace(COMPANION_GENDER_PLACEHOLDER, GENDER_PROMPTS[companion_gender])
         .replace(COMPANION_NAME_PLACEHOLDER, companion_name)

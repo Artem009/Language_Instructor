@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.companions.models import Companion, CompanionGender
 from app.modules.companions.repository import CompanionRepository
 from app.modules.companions.schemas import CompanionCreate, CompanionRead, CompanionUpdate
+from app.modules.personalities.service import get_default_personality, get_personality
 from app.modules.tts_voices.service import get_voice
 from app.modules.users.repository import UserRepository
 
@@ -36,19 +37,35 @@ class VoiceNotAvailable(Exception):
         self.reason = reason  # not_found | not_listed | wrong_gender
 
 
+class PersonalityNotAvailable(Exception):
+    """Характеру немає або він прихований і не поточний для персонажа (назовні 422)."""
+
+    def __init__(self, *, personality_id: int, reason: str) -> None:
+        super().__init__(f"personality {personality_id}: {reason}")
+        self.personality_id = personality_id
+        self.reason = reason  # not_found | not_listed
+
+
 class LastCompanion(Exception):
     """Останнього персонажа видалити не можна: хтось має відповідати в чатах (назовні 409)."""
 
 
 async def create_default_companion(db: AsyncSession, *, user_id: int) -> CompanionRead:
-    """Створює користувачу активного персонажа за замовчуванням (Ельза). Без commit:
-    викликається в транзакції реєстрації."""
+    """Створює користувачу активного персонажа за замовчуванням (Ельза, характер friend).
+    Без commit: викликається в транзакції реєстрації."""
+    # ========================== CREATE DEFAULT COMPANION ==========================
+
+    # ===================== FIND DEFAULT PERSONALITY =====================
+    personality = await get_default_personality(db)
+
+    # ===================== SAVE ACTIVE COMPANION =====================
     return await CompanionRepository(db).add(
         companion=Companion(
             user_id=user_id,
             name=DEFAULT_COMPANION_NAME,
             gender=DEFAULT_COMPANION_GENDER.value,
             voice=DEFAULT_VOICES[DEFAULT_COMPANION_GENDER],
+            personality_id=personality.id,
             is_active=True,
         )
     )
@@ -70,6 +87,18 @@ async def _check_voice(
         raise VoiceNotAvailable(voice=voice, reason="not_listed")
     if found.gender != gender:
         raise VoiceNotAvailable(voice=voice, reason="wrong_gender")
+
+
+async def _check_personality(
+    db: AsyncSession, *, personality_id: int, current_id: int | None = None
+) -> None:
+    """Характер має існувати і бути видимим; прихований дозволений лише якщо він
+    уже стоїть у персонажа."""
+    found = await get_personality(db, personality_id=personality_id)
+    if found is None:
+        raise PersonalityNotAvailable(personality_id=personality_id, reason="not_found")
+    if not found.is_listed and personality_id != current_id:
+        raise PersonalityNotAvailable(personality_id=personality_id, reason="not_listed")
 
 
 async def get_active_companion(db: AsyncSession, *, user_id: int) -> CompanionRead | None:
@@ -113,6 +142,13 @@ async def create_companion(
     voice = data.voice or DEFAULT_VOICES[data.gender]
     await _check_voice(db, voice=voice, gender=data.gender)
 
+    # ===================== RESOLVE AND CHECK PERSONALITY =====================
+    if data.personality_id is None:
+        personality_id = (await get_default_personality(db)).id
+    else:
+        personality_id = data.personality_id
+        await _check_personality(db, personality_id=personality_id)
+
     # ===================== SAVE INACTIVE COMPANION =====================
     companion = await CompanionRepository(db).add(
         companion=Companion(
@@ -120,6 +156,7 @@ async def create_companion(
             name=name,
             gender=data.gender.value,
             voice=voice,
+            personality_id=personality_id,
             is_active=False,
         )
     )
@@ -164,6 +201,14 @@ async def update_companion(
             voice=changes.get("voice", data.voice or companion.voice),
             gender=gender,
             current_voice=companion.voice,
+        )
+
+    # ===================== CHECK PERSONALITY =====================
+    if "personality_id" in changes:
+        await _check_personality(
+            db,
+            personality_id=changes["personality_id"],
+            current_id=companion.personality_id,
         )
 
     if not changes:

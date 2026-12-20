@@ -5,6 +5,7 @@ from app.modules.companions.models import Companion  # noqa: F401
 from app.modules.hands_free.models import HandsFreeSession  # noqa: F401
 from app.modules.languages.models import Language  # noqa: F401
 from app.modules.messages.models import Message  # noqa: F401
+from app.modules.personalities.models import Personality  # noqa: F401
 from app.modules.plans.models import Plan  # noqa: F401
 from app.modules.room_members.models import RoomMember  # noqa: F401
 from app.modules.rooms.models import Room  # noqa: F401

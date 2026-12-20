@@ -20,6 +20,7 @@ from app.modules.companions.service import (
     get_active_companion,
 )
 from app.modules.languages.service import get_language
+from app.modules.personalities.service import get_default_personality, get_personality
 from app.modules.room_members.service import is_member
 from app.modules.rooms.service import get_room
 from app.modules.usage import service as usage_service
@@ -114,11 +115,19 @@ async def generate_assistant_reply(
     companion_name = companion.name if companion else DEFAULT_COMPANION_NAME
     companion_gender = companion.gender if companion else DEFAULT_COMPANION_GENDER
 
+    # ===================== LOAD COMPANION PERSONALITY =====================
+    personality = None
+    if companion:
+        personality = await get_personality(db, personality_id=companion.personality_id)
+    if personality is None:
+        personality = await get_default_personality(db)
+
     # ===================== BUILD SYSTEM PROMPT FOR USER =====================
     user_name = user.name
     system = build_system_prompt(
         companion_name=companion_name,
         companion_gender=companion_gender.value,
+        personality=personality.prompt,
         user_name=user_name,
         target_language=target.name_en,
         native_language=native.name_en,
