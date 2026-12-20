@@ -118,3 +118,13 @@ export const SettingsIcon = (p: IconProps) => (
 export const ChevronDownIcon = (p: IconProps) => (
   <svg {...base} {...p}><path d="m6 9 6 6 6-6" /></svg>
 )
+// Двоє людей: персонажі.
+export const UsersIcon = (p: IconProps) => (
+  <svg {...base} {...p}><circle cx="9" cy="8.5" r="3.5" /><path d="M2.5 19.5c1.2-3 3.6-4.5 6.5-4.5s5.3 1.5 6.5 4.5" /><path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6M18 15.3c1.5.7 2.7 2.1 3.5 4.2" /></svg>
+)
+export const PencilIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M14.5 5.5 18.5 9.5M4 20l1-4.5L15.8 4.7a1.8 1.8 0 0 1 2.5 0l1 1a1.8 1.8 0 0 1 0 2.5L8.5 19Z" /></svg>
+)
+export const PlayIcon = (p: IconProps) => (
+  <svg {...base} {...p}><path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" /></svg>
+)
