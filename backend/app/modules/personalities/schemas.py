@@ -10,6 +10,8 @@ class PersonalityRead(BaseModel):
     code: str
     name: str
     description: str
+    # Інтонація за замовчуванням: показати в інтерфейсі, поки персонаж не задав свою
+    default_intonation: str
     is_listed: bool
 
 
@@ -22,3 +24,4 @@ class PersonalityPrompt(BaseModel):
     code: str
     is_listed: bool
     prompt: str
+    default_intonation: str

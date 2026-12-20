@@ -106,10 +106,24 @@ async def get_active_companion(db: AsyncSession, *, user_id: int) -> CompanionRe
     return await CompanionRepository(db).get_active(user_id=user_id)
 
 
-async def get_active_voice(db: AsyncSession, *, user_id: int) -> str | None:
-    """Голос активного персонажа (для озвучення) або None, якщо персонажа немає."""
+async def get_active_speech(
+    db: AsyncSession, *, user_id: int
+) -> tuple[str | None, str | None]:
+    """Голос і інтонація активного персонажа для озвучення: (voice, style).
+    Інтонація = своя персонажа або default_intonation його характеру.
+    Немає персонажа -> (None, None): тоді озвучення бере TTS_VOICE / TTS_INSTRUCTIONS."""
+    # ========================== GET ACTIVE SPEECH ==========================
+
+    # ===================== LOAD ACTIVE COMPANION =====================
     companion = await get_active_companion(db, user_id=user_id)
-    return companion.voice if companion else None
+    if companion is None:
+        return None, None
+
+    # ===================== OWN INTONATION OR PERSONALITY DEFAULT =====================
+    if companion.intonation:
+        return companion.voice, companion.intonation
+    personality = await get_personality(db, personality_id=companion.personality_id)
+    return companion.voice, personality.default_intonation if personality else None
 
 
 async def get_companions(db: AsyncSession, *, user_id: int) -> list[CompanionRead]:
@@ -157,6 +171,7 @@ async def create_companion(
             gender=data.gender.value,
             voice=voice,
             personality_id=personality_id,
+            intonation=data.intonation,
             is_active=False,
         )
     )
@@ -183,6 +198,9 @@ async def update_companion(
         ).items()
         if value != getattr(companion, field)
     }
+    # Інтонацію можна скинути (null або ""), тож None тут теж зміна.
+    if "intonation" in data.model_fields_set and data.intonation != companion.intonation:
+        changes["intonation"] = data.intonation
 
     # ===================== RESOLVE VOICE FOR NEW GENDER =====================
     gender = CompanionGender(changes.get("gender", companion.gender))

@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, func, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -51,6 +51,8 @@ class Companion(Base):
     personality_id: Mapped[int] = mapped_column(
         ForeignKey("personalities.id"), index=True
     )
+    # Своя інтонація озвучення; NULL = personalities.default_intonation характеру
+    intonation: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(
         Boolean, server_default=text("false"), default=False
     )

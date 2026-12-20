@@ -26,6 +26,9 @@ class Personality(Base):
     description: Mapped[str] = mapped_column(Text)
     # Текст характеру для AI (англійською); може містити плейсхолдери шаблону
     prompt: Mapped[str] = mapped_column(Text)
+    # Інтонація озвучення за замовчуванням (англійською: тон, темп, емоція) для
+    # персонажів з цим характером; персонаж може задати свою (companions.intonation)
+    default_intonation: Mapped[str] = mapped_column(Text)
     is_listed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
