@@ -5,9 +5,15 @@ from app.modules.companions.repository import CompanionRepository
 from app.modules.companions.schemas import CompanionCreate, CompanionRead, CompanionUpdate
 from app.modules.users.repository import UserRepository
 
+# Ім'я персонажа, якщо його не вказали при створенні: за статтю.
+DEFAULT_COMPANION_NAMES = {
+    CompanionGender.FEMALE: "Elsa",
+    CompanionGender.MALE: "Leo",
+}
+
 # Перший персонаж кожного користувача (створюється при реєстрації і міграцією для наявних)
-DEFAULT_COMPANION_NAME = "Elsa"
 DEFAULT_COMPANION_GENDER = CompanionGender.FEMALE
+DEFAULT_COMPANION_NAME = DEFAULT_COMPANION_NAMES[DEFAULT_COMPANION_GENDER]
 
 
 class CompanionNotFound(Exception):
@@ -54,14 +60,18 @@ async def get_companion(
 async def create_companion(
     db: AsyncSession, *, user_id: int, data: CompanionCreate
 ) -> CompanionRead:
-    """Створює нового персонажа. Він неактивний: активним його робить activate_companion."""
+    """Створює нового персонажа. Він неактивний: активним його робить activate_companion.
+    Без імені отримує ім'я за замовчуванням для своєї статі."""
     # ========================== CREATE COMPANION ==========================
+
+    # ===================== RESOLVE NAME (DEFAULT BY GENDER) =====================
+    name = data.name or DEFAULT_COMPANION_NAMES[data.gender]
 
     # ===================== SAVE INACTIVE COMPANION =====================
     companion = await CompanionRepository(db).add(
         companion=Companion(
             user_id=user_id,
-            name=data.name,
+            name=name,
             gender=data.gender.value,
             is_active=False,
         )
