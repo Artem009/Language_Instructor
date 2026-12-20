@@ -18,6 +18,7 @@ from app.modules.rooms.router import router as rooms_router
 from app.modules.usage.router import router as usage_router
 from app.modules.users.router import router as users_router
 from app.modules.vocabulary.router import router as vocabulary_router
+from app.modules.companions.router import router as companions_router
 from app.modules.voice.router import config_router as voice_config_router
 from app.modules.voice.router import router as voice_router
 
@@ -56,3 +57,4 @@ app.include_router(voice_router)
 app.include_router(voice_config_router)
 app.include_router(hands_free_router)
 app.include_router(vocabulary_router)
+app.include_router(companions_router)
