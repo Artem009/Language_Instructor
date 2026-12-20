@@ -14,6 +14,18 @@ def _not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Companion not found")
 
 
+def _voice_not_available(exc: service.VoiceNotAvailable) -> HTTPException:
+    """422 з причиною: not_found | not_listed | wrong_gender."""
+    return HTTPException(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        {
+            "message": "Voice is not available for this companion",
+            "field": "voice",
+            "code": exc.reason,
+        },
+    )
+
+
 @router.get("", response_model=list[CompanionRead])
 async def list_companions(
     user: UserRead = Depends(get_current_user),
@@ -30,7 +42,10 @@ async def create_companion(
     db: AsyncSession = Depends(get_db),
 ):
     """Новий персонаж, неактивний."""
-    return await service.create_companion(db, user_id=user.id, data=data)
+    try:
+        return await service.create_companion(db, user_id=user.id, data=data)
+    except service.VoiceNotAvailable as exc:
+        raise _voice_not_available(exc)
 
 
 @router.get("/{companion_id}", response_model=CompanionRead)
@@ -58,6 +73,8 @@ async def update_companion(
         )
     except service.CompanionNotFound:
         raise _not_found()
+    except service.VoiceNotAvailable as exc:
+        raise _voice_not_available(exc)
 
 
 @router.post("/{companion_id}/activate", response_model=CompanionRead)

@@ -43,6 +43,10 @@ class Companion(Base):
     gender: Mapped[str] = mapped_column(
         String(16), server_default=CompanionGender.FEMALE.value
     )
+    # Голос озвучення (tts_voices.code), лише голос статі персонажа
+    voice: Mapped[str] = mapped_column(
+        ForeignKey("tts_voices.code", onupdate="CASCADE"), index=True
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean, server_default=text("false"), default=False
     )

@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     # Версія Gemini API: TTS-моделі зараз доступні лише на v1beta.
     gemini_api_version: str = "v1beta"
     tts_model: str = "gemini-3.8-flash-tts"
-    tts_voice: str = "Leda"  # Leda = молодий жіночий голос; список голосів у .env.example
+    tts_voice: str = "Leda"  # запасний голос, якщо немає активного персонажа (голоси в tts_voices)
     tts_instructions: str = ""  # стиль голосу (тон, темп, емоція), порожньо = за замовчуванням моделі
     tts_format: Literal["mp3", "opus", "wav"] = "mp3"
     # Ліміти вхідного аудіо (OpenAI приймає файли до 25 МБ)

@@ -3,12 +3,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.companions.models import Companion, CompanionGender
 from app.modules.companions.repository import CompanionRepository
 from app.modules.companions.schemas import CompanionCreate, CompanionRead, CompanionUpdate
+from app.modules.tts_voices.service import get_voice
 from app.modules.users.repository import UserRepository
 
 # Ім'я персонажа, якщо його не вказали при створенні: за статтю.
 DEFAULT_COMPANION_NAMES = {
     CompanionGender.FEMALE: "Elsa",
     CompanionGender.MALE: "Leo",
+}
+
+# Голос персонажа, якщо його не вказали: за статтю (tts_voices.code).
+DEFAULT_VOICES = {
+    CompanionGender.FEMALE: "Leda",
+    CompanionGender.MALE: "Achird",
 }
 
 # Перший персонаж кожного користувача (створюється при реєстрації і міграцією для наявних)
@@ -18,6 +25,15 @@ DEFAULT_COMPANION_NAME = DEFAULT_COMPANION_NAMES[DEFAULT_COMPANION_GENDER]
 
 class CompanionNotFound(Exception):
     """Персонажа немає або він чужий (назовні це 404)."""
+
+
+class VoiceNotAvailable(Exception):
+    """Голосу немає в каталозі, він прихований (і не поточний) або іншої статі (назовні 422)."""
+
+    def __init__(self, *, voice: str, reason: str) -> None:
+        super().__init__(f"voice {voice!r}: {reason}")
+        self.voice = voice
+        self.reason = reason  # not_found | not_listed | wrong_gender
 
 
 class LastCompanion(Exception):
@@ -32,14 +48,39 @@ async def create_default_companion(db: AsyncSession, *, user_id: int) -> Compani
             user_id=user_id,
             name=DEFAULT_COMPANION_NAME,
             gender=DEFAULT_COMPANION_GENDER.value,
+            voice=DEFAULT_VOICES[DEFAULT_COMPANION_GENDER],
             is_active=True,
         )
     )
 
 
+async def _check_voice(
+    db: AsyncSession,
+    *,
+    voice: str,
+    gender: CompanionGender,
+    current_voice: str | None = None,
+) -> None:
+    """Голос має бути в каталозі й тієї самої статі, що й персонаж. Прихований
+    (is_listed = false) дозволений лише якщо він уже стоїть у персонажа."""
+    found = await get_voice(db, code=voice)
+    if found is None:
+        raise VoiceNotAvailable(voice=voice, reason="not_found")
+    if not found.is_listed and voice != current_voice:
+        raise VoiceNotAvailable(voice=voice, reason="not_listed")
+    if found.gender != gender:
+        raise VoiceNotAvailable(voice=voice, reason="wrong_gender")
+
+
 async def get_active_companion(db: AsyncSession, *, user_id: int) -> CompanionRead | None:
     """Активний персонаж користувача або None, якщо його немає."""
     return await CompanionRepository(db).get_active(user_id=user_id)
+
+
+async def get_active_voice(db: AsyncSession, *, user_id: int) -> str | None:
+    """Голос активного персонажа (для озвучення) або None, якщо персонажа немає."""
+    companion = await get_active_companion(db, user_id=user_id)
+    return companion.voice if companion else None
 
 
 async def get_companions(db: AsyncSession, *, user_id: int) -> list[CompanionRead]:
@@ -67,12 +108,18 @@ async def create_companion(
     # ===================== RESOLVE NAME (DEFAULT BY GENDER) =====================
     name = data.name or DEFAULT_COMPANION_NAMES[data.gender]
 
+    # ===================== RESOLVE AND CHECK VOICE =====================
+    # Без голосу: голос за замовчуванням для статі; вказаний: лише видимий і своєї статі.
+    voice = data.voice or DEFAULT_VOICES[data.gender]
+    await _check_voice(db, voice=voice, gender=data.gender)
+
     # ===================== SAVE INACTIVE COMPANION =====================
     companion = await CompanionRepository(db).add(
         companion=Companion(
             user_id=user_id,
             name=name,
             gender=data.gender.value,
+            voice=voice,
             is_active=False,
         )
     )
@@ -99,6 +146,26 @@ async def update_companion(
         ).items()
         if value != getattr(companion, field)
     }
+
+    # ===================== RESOLVE VOICE FOR NEW GENDER =====================
+    gender = CompanionGender(changes.get("gender", companion.gender))
+    if "gender" in changes and data.voice is None:
+        # Стать змінили без голосу: поточний голос лишається, якщо він тієї самої
+        # статі, інакше голос за замовчуванням для нової статі.
+        current = await get_voice(db, code=companion.voice)
+        if current is None or current.gender != gender:
+            changes["voice"] = DEFAULT_VOICES[gender]
+
+    # ===================== CHECK VOICE MATCHES GENDER =====================
+    if "voice" in changes or "gender" in changes:
+        # Голос, переданий явно (навіть такий самий, як зараз), має пасувати новій статі.
+        await _check_voice(
+            db,
+            voice=changes.get("voice", data.voice or companion.voice),
+            gender=gender,
+            current_voice=companion.voice,
+        )
+
     if not changes:
         return companion
 
