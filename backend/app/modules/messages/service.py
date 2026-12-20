@@ -14,7 +14,13 @@ from app.modules.messages.schemas import (
     MessageUpdate,
     SortOrder,
 )
+from app.modules.companions.service import (
+    DEFAULT_COMPANION_GENDER,
+    DEFAULT_COMPANION_NAME,
+    get_active_companion,
+)
 from app.modules.languages.service import get_language
+from app.modules.personalities.service import get_default_personality, get_personality
 from app.modules.room_members.service import is_member
 from app.modules.rooms.service import get_room
 from app.modules.usage import service as usage_service
@@ -81,7 +87,8 @@ async def generate_assistant_reply(
 ) -> MessageRead:
     """Надсилає AI всю історію кімнати, зберігає й комітить його відповідь (role = assistant).
 
-    user_id: з ким AI розмовляє (його ім'я з профілю підставляється в персону).
+    user_id: з ким AI розмовляє (його ім'я з профілю й дані активного персонажа
+    підставляються в промпт).
 
     Помилки AI (AIKeyNotConfigured, AIRequestFailed) пробрасує далі: вирішує той, хто викликав.
     """
@@ -101,9 +108,26 @@ async def generate_assistant_reply(
     target = await get_language(db, code=user.target_language)
     native = await get_language(db, code=user.native_language)
 
+    # ===================== LOAD ACTIVE COMPANION =====================
+    # Персонаж створюється при реєстрації (і міграцією для старих користувачів);
+    # якщо його раптом немає, розмовляє Ельза за замовчуванням, а не помилка.
+    companion = await get_active_companion(db, user_id=user_id)
+    companion_name = companion.name if companion else DEFAULT_COMPANION_NAME
+    companion_gender = companion.gender if companion else DEFAULT_COMPANION_GENDER
+
+    # ===================== LOAD COMPANION PERSONALITY =====================
+    personality = None
+    if companion:
+        personality = await get_personality(db, personality_id=companion.personality_id)
+    if personality is None:
+        personality = await get_default_personality(db)
+
     # ===================== BUILD SYSTEM PROMPT FOR USER =====================
     user_name = user.name
     system = build_system_prompt(
+        companion_name=companion_name,
+        companion_gender=companion_gender.value,
+        personality=personality.prompt,
         user_name=user_name,
         target_language=target.name_en,
         native_language=native.name_en,

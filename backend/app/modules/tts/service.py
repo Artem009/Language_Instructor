@@ -28,8 +28,12 @@ class TtsRequestFailed(Exception):
     """Запит до Gemini TTS не вдався (мережа, ліміти, невалідний ключ, немає аудіо тощо)."""
 
 
-async def synthesize_speech(*, text: str) -> bytes:
-    """Перевіряє текст і повертає озвучене аудіо у форматі TTS_FORMAT."""
+async def synthesize_speech(
+    *, text: str, voice: str | None = None, style: str | None = None
+) -> bytes:
+    """Перевіряє текст і повертає озвучене аудіо у форматі TTS_FORMAT.
+    voice: голос Gemini (голос персонажа); None = TTS_VOICE з .env.
+    style: інтонація (тон, темп, емоція) персонажа; None = TTS_INSTRUCTIONS з .env."""
     # ========================== SYNTHESIZE SPEECH ==========================
 
     # ===================== CHECK API KEY =====================
@@ -45,7 +49,11 @@ async def synthesize_speech(*, text: str) -> bytes:
 
     # ===================== SEND TO GEMINI TTS =====================
     try:
-        audio = await TtsRepository().synthesize(text=text)
+        audio = await TtsRepository().synthesize(
+            text=text,
+            voice=voice or settings.tts_voice,
+            style=style or settings.tts_instructions or None,
+        )
     except GEMINI_ERRORS as exc:
         raise TtsRequestFailed(str(exc)) from exc
 

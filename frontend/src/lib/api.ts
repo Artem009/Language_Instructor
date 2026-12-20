@@ -55,3 +55,24 @@ export const apiGet = <T>(path: string) => apiRequest<T>('GET', path)
 export const apiPost = <T>(path: string, body?: unknown) => apiRequest<T>('POST', path, body)
 export const apiPatch = <T>(path: string, body: unknown) => apiRequest<T>('PATCH', path, body)
 export const apiDelete = (path: string) => apiRequest<null>('DELETE', path)
+
+// POST з JSON-тілом, відповідь бінарна (напр. аудіо зразка голосу). Помилки як у apiRequest.
+export async function apiPostBlob(path: string, body: unknown): Promise<Blob> {
+  const token = getToken()
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
+  } catch {
+    throw new NetworkError('Network error')
+  }
+
+  if (res.status === 401 && token) clearToken()
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    throw new ApiError(res.status, data?.detail ?? null)
+  }
+  return res.blob()
+}

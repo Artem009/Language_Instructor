@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.service import AIKeyNotConfigured, AIRequestFailed
+from app.modules.companions.service import get_active_speech
 from app.modules.messages.schemas import MessageCreate, MessageRead
 from app.modules.messages.service import (
     AIReplyFailed,
@@ -131,10 +132,14 @@ async def generate_reply_node(state: VoiceState, config: RunnableConfig) -> Voic
     return {"assistant_message": message}
 
 
-async def synthesize(state: VoiceState) -> VoiceState:
-    """Озвучує відповідь. Якщо TTS впав, гілка «лише текст»: reply_audio = None."""
+async def synthesize(state: VoiceState, config: RunnableConfig) -> VoiceState:
+    """Озвучує відповідь голосом та інтонацією активного персонажа (немає персонажа:
+    TTS_VOICE / TTS_INSTRUCTIONS). Якщо TTS впав, гілка «лише текст»: reply_audio = None."""
+    voice, style = await get_active_speech(_db(config), user_id=state["user_id"])
     try:
-        audio = await synthesize_speech(text=state["assistant_message"].content)
+        audio = await synthesize_speech(
+            text=state["assistant_message"].content, voice=voice, style=style
+        )
     except (TtsKeyNotConfigured, TtsTextEmpty, TtsTextTooLong, TtsRequestFailed) as exc:
         logger.warning("TTS failed, replying with text only: %r", exc)
         audio = None

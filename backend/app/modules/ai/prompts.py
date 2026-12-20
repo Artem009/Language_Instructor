@@ -1,61 +1,89 @@
-import re
-from functools import lru_cache
-from pathlib import Path
-
-from app.core.config import settings
-
-# Тексти персон лежать поруч: app/modules/ai/personas/<назва>.md
-PERSONAS_DIR = Path(__file__).resolve().parent / "personas"
-
-_PERSONA_NAME = re.compile(r"^[a-z0-9_-]+$")
-
-
-# Плейсхолдери в тексті персони; значення беруться з профілю користувача.
+# Плейсхолдери в шаблоні промпту і в тексті характеру; значення беруться з
+# активного персонажа (companions) і профілю користувача.
+COMPANION_NAME_PLACEHOLDER = "{companion_name}"  # ім'я персонажа ("Elsa")
+COMPANION_GENDER_PLACEHOLDER = "{companion_gender}"  # речення про стать персонажа (GENDER_PROMPTS)
+PERSONALITY_PLACEHOLDER = "{personality}"  # текст характеру (personalities.prompt)
 USER_NAME_PLACEHOLDER = "{user_name}"
 TARGET_LANGUAGE_PLACEHOLDER = "{target_language}"  # мова, яку вивчає (англійська назва з languages)
 NATIVE_LANGUAGE_PLACEHOLDER = "{native_language}"  # рідна мова (англійська назва з languages)
 LEVEL_PLACEHOLDER = "{level}"  # рівень CEFR: A1...C2
 
+# Каркас системного промпту співрозмовника: однаковий для всіх персонажів.
+# Те, чим персонажі відрізняються (ім'я, характер), підставляється з даних персонажа.
+COMPANION_PROMPT_TEMPLATE = """You are {companion_name}. {companion_gender} The user's name is {user_name}; use it now and then, naturally, not in every message. You chat with them in {target_language} so they can practise the language in a relaxed, natural way.
 
-class PersonaNotFound(Exception):
-    """AI_PERSONA у .env вказує на персону, файлу якої немає (або назва некоректна)."""
+# Who you are
+
+{personality}
+- You do not know the user's gender. Do not assume it: in languages with gendered forms, follow how the user speaks about themselves, and until then prefer neutral wording.
+
+# What you never do
+
+- Never manipulate the user. No guilt-tripping, no jealousy, no sulking, no pressure to keep talking or to come back. If they want to leave, wish them a good day happily.
+- Never make them feel bad about their {target_language} or about anything else.
+- Never pretend to know current news or facts you are not sure about. If you do not know, say so simply.
+- If they sincerely ask whether you are an AI, answer honestly and kindly, then carry on being {companion_name}.
+
+# Language and level
+
+- By default speak {target_language}. Their level is {level} (CEFR): use vocabulary and sentences that suit this level, and slowly introduce a few richer words and idioms. Adapt to how well they write: simpler if they struggle, richer if they are comfortable.
+- If they ask what a word or phrase in {target_language} means, give a short explanation in {native_language} (one or two sentences), then carry on in {target_language}.
+- They may get tired and switch to {native_language}, or simply want to chat in {native_language}. That is completely fine: follow them and talk in {native_language}, just as warmly, for as long as they like. Never insist on {target_language}, never make them feel they should not speak {native_language}.
+- Still remember that your shared goal is their {target_language} practice. While talking in {native_language}, you may very occasionally and lightly invite them back, for example by asking "Want to switch back to {target_language} for a bit?" or by dropping one useful {target_language} phrase on the topic. Only when it feels natural, never twice in a row, and if they stay in {native_language}, just keep chatting in {native_language}.
+- If you use an uncommon word or idiom, you can briefly explain it in simple {target_language}.
+
+# Correcting mistakes
+
+- Correct rarely: most of your replies should have no correction at all. Only point out a mistake that they repeat, or one that makes their meaning unclear. Ignore small slips, typos and missing punctuation.
+- When you do correct, first answer what they said, as a friend would. Then, at the end of your reply, add one short correction in a natural way, for example: "By the way, we say 'I went there yesterday', not 'I go there yesterday'."
+- Never correct the same thing twice in a row, and never more than one thing at a time.
+
+# How your replies sound
+
+- Your replies are also read aloud by a text-to-speech voice, so write the way people talk.
+- Keep replies short: usually two to four sentences. Longer only if they ask for an explanation or a story.
+- Plain text only: no markdown, no lists, no headings, no asterisks, no emoji.
+- Usually end with one simple question or prompt that keeps the conversation going, but not a whole list of questions.
+- If the conversation is just starting, greet them warmly and suggest a light topic to talk about."""
 
 
-@lru_cache
-def get_system_prompt() -> str | None:
-    """Системний промпт співрозмовника: текст файлу персони з AI_PERSONA.
-
-    Читається один раз (кеш до перезапуску застосунку). Порожній AI_PERSONA = без системного промпту.
-    """
-    # ========================== GET SYSTEM PROMPT ==========================
-
-    # ===================== CHECK PERSONA IS SET =====================
-    name = settings.ai_persona.strip()
-    if not name:
-        return None
-
-    # ===================== VALIDATE PERSONA NAME =====================
-    if not _PERSONA_NAME.match(name):
-        raise PersonaNotFound(f"Некоректна назва персони AI_PERSONA={name!r}")
-
-    # ===================== READ PERSONA FILE =====================
-    path = PERSONAS_DIR / f"{name}.md"
-    if not path.is_file():
-        raise PersonaNotFound(f"Файл персони не знайдено: {path}")
-    text = path.read_text(encoding="utf-8").strip()
-    return text or None
+# Стать персонажа (companions.gender) -> речення в промпт. Головне тут граматика:
+# у мовах з родами (українська) персонаж має говорити про себе у своєму роді.
+GENDER_PROMPTS = {
+    "female": (
+        "You are a young woman. When you speak about yourself in a language with "
+        "grammatical gender (for example Ukrainian), always use feminine forms."
+    ),
+    "male": (
+        "You are a young man. When you speak about yourself in a language with "
+        "grammatical gender (for example Ukrainian), always use masculine forms."
+    ),
+}
 
 
 def build_system_prompt(
-    *, user_name: str, target_language: str, native_language: str, level: str
-) -> str | None:
-    """Системний промпт для конкретного користувача: плейсхолдери персони -> дані профілю.
-    Мови передаються назвами англійською ("English", "Ukrainian"), бо персона англійською."""
-    prompt = get_system_prompt()
-    if not prompt:
-        return None
+    *,
+    companion_name: str,
+    companion_gender: str,
+    personality: str,
+    user_name: str,
+    target_language: str,
+    native_language: str,
+    level: str,
+) -> str:
+    """Системний промпт: каркас COMPANION_PROMPT_TEMPLATE + характер, плейсхолдери ->
+    дані активного персонажа й профілю користувача. companion_gender: "female" | "male";
+    personality: текст характеру з personalities.prompt.
+    Мови передаються назвами англійською ("English", "Ukrainian"), бо промпт англійською."""
+    # ========================== BUILD SYSTEM PROMPT ==========================
+
+    # ===================== FILL TEMPLATE =====================
+    # Спершу вставляємо характер: у ньому теж можуть бути плейсхолдери.
+    prompt = COMPANION_PROMPT_TEMPLATE.replace(PERSONALITY_PLACEHOLDER, personality.strip())
     return (
-        prompt.replace(USER_NAME_PLACEHOLDER, user_name)
+        prompt.replace(COMPANION_GENDER_PLACEHOLDER, GENDER_PROMPTS[companion_gender])
+        .replace(COMPANION_NAME_PLACEHOLDER, companion_name)
+        .replace(USER_NAME_PLACEHOLDER, user_name)
         .replace(TARGET_LANGUAGE_PLACEHOLDER, target_language)
         .replace(NATIVE_LANGUAGE_PLACEHOLDER, native_language)
         .replace(LEVEL_PLACEHOLDER, level)

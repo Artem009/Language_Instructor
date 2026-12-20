@@ -16,20 +16,21 @@ GEMINI_AUDIO_MIME = {
 class TtsRepository:
     """Єдине місце, яке звертається до Google Gemini TTS (Interactions API).
 
-    Параметри з .env: TTS_MODEL, TTS_VOICE, TTS_INSTRUCTIONS (стиль голосу), TTS_FORMAT.
+    Параметри з .env: TTS_MODEL, TTS_FORMAT. Голос і стиль (інтонацію) передає сервіс:
+    вони беруться з активного персонажа.
     Валідацію (ключ, порожній текст) і обробку помилок API робить сервіс.
     """
 
     def __init__(self, client: genai.Client | None = None) -> None:
         self.client = client or get_gemini_client()
 
-    async def synthesize(self, *, text: str) -> bytes | None:
+    async def synthesize(self, *, text: str, voice: str, style: str | None) -> bytes | None:
         """Озвучує текст і повертає аудіо у форматі TTS_FORMAT; None, якщо Gemini не віддав аудіо."""
         content: dict = {"type": "text", "text": text}
-        if settings.tts_instructions:
+        if style:
             # Стиль (тон, темп, емоція) іде окремо від тексту: text Gemini читає дослівно.
             content["annotations"] = [
-                {"type": "speech_metadata", "style": settings.tts_instructions}
+                {"type": "speech_metadata", "style": style}
             ]
 
         interaction = await self.client.aio.interactions.create(
@@ -39,7 +40,7 @@ class TtsRepository:
                 "type": "audio",
                 "mime_type": GEMINI_AUDIO_MIME[settings.tts_format],
             },
-            generation_config={"speech_config": [{"voice": settings.tts_voice}]},
+            generation_config={"speech_config": [{"voice": voice}]},
         )
 
         audio = interaction.output_audio

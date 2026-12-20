@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { BookIcon, CardsIcon, ChartIcon, ChatIcon, CloseIcon, CrownIcon, LogoIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon } from '../../components/icons'
+import { BookIcon, CardsIcon, ChartIcon, ChatIcon, CloseIcon, CrownIcon, LogoIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon, UsersIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import type { User } from '../auth/api'
 import { createRoom, errorText, LIMITS, type Room } from './api'
@@ -13,6 +13,7 @@ type Props = {
   profileActive: boolean
   plansActive: boolean
   statsActive: boolean
+  companionsActive: boolean
   dueCount: number | null
   onRoomCreated: (room: Room) => void
   onLogout: () => void
@@ -30,6 +31,7 @@ export function Sidebar({
   profileActive,
   plansActive,
   statsActive,
+  companionsActive,
   dueCount,
   onRoomCreated,
   onLogout,
@@ -67,6 +69,22 @@ export function Sidebar({
       </div>
 
       <div className="px-3 pb-1">
+        <Link
+          href="/companions"
+          aria-current={companionsActive ? 'page' : undefined}
+          className={`group flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition ${
+            companionsActive ? 'bg-indigo-50 text-indigo-900' : 'text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <span
+            className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+              companionsActive ? 'bg-white text-indigo-600 shadow-sm' : 'bg-fuchsia-50 text-fuchsia-600 group-hover:bg-white'
+            }`}
+          >
+            <UsersIcon className="size-[18px]" />
+          </span>
+          <span className="text-sm font-medium">Персонажі</span>
+        </Link>
         <Link
           href="/vocabulary"
           aria-current={vocabularyActive ? 'page' : undefined}

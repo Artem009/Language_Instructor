@@ -31,6 +31,7 @@ import { useWakeLock } from './useWakeLock'
 import { ReadableText, type PickedWord } from '../vocabulary/ReadableText'
 import { WordPopup } from '../vocabulary/WordPopup'
 import { useReadingMode } from '../vocabulary/useReadingMode'
+import { CompanionSwitcher } from '../companions/CompanionSwitcher'
 import { VocabModeMenu } from '../vocabulary/VocabModeMenu'
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
@@ -418,6 +419,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
         title={room.title}
         action={
           <>
+            <CompanionSwitcher />
             <VocabModeMenu mode={room.vocab_mode} onChange={changeVocabMode} />
             <ReadingToggle
               on={reading}
@@ -577,21 +579,23 @@ function HandsFreeToggle({ on, disabled, onToggle }: { on: boolean; disabled: bo
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label="Режим розмови"
       onClick={onToggle}
       disabled={disabled}
-      title={disabled && !on ? 'Спершу завершіть голосовий запис' : undefined}
-      className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition focus-visible:ring-4 focus-visible:ring-indigo-200 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
+      title={disabled && !on ? 'Спершу завершіть голосовий запис' : 'Режим розмови'}
+      className={`flex shrink-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-sm font-medium transition focus-visible:ring-4 sm:px-3 focus-visible:ring-indigo-200 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
         on
           ? 'border-transparent bg-gradient-to-br from-indigo-600 to-fuchsia-600 text-white shadow-md shadow-indigo-500/25'
           : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
       }`}
     >
       <WaveIcon className="size-4" />
+      {/* На телефоні лише іконка (увімкнений режим видно з кольору кнопки), щоб у шапці
+          лишалося місце для назви чату. */}
       <span className="hidden sm:inline">Режим розмови</span>
-      <span className="sm:hidden">Розмова</span>
       <span
         aria-hidden
-        className={`relative h-5 w-9 rounded-full transition ${on ? 'bg-white/30' : 'bg-slate-200'}`}
+        className={`relative hidden h-5 w-9 rounded-full transition sm:block ${on ? 'bg-white/30' : 'bg-slate-200'}`}
       >
         <span
           className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${on ? 'left-[18px]' : 'left-0.5'}`}
