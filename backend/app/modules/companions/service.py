@@ -1,12 +1,13 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.companions.models import Companion
+from app.modules.companions.models import Companion, CompanionGender
 from app.modules.companions.repository import CompanionRepository
 from app.modules.companions.schemas import CompanionCreate, CompanionRead, CompanionUpdate
 from app.modules.users.repository import UserRepository
 
 # Перший персонаж кожного користувача (створюється при реєстрації і міграцією для наявних)
 DEFAULT_COMPANION_NAME = "Elsa"
+DEFAULT_COMPANION_GENDER = CompanionGender.FEMALE
 
 
 class CompanionNotFound(Exception):
@@ -21,7 +22,12 @@ async def create_default_companion(db: AsyncSession, *, user_id: int) -> Compani
     """Створює користувачу активного персонажа за замовчуванням (Ельза). Без commit:
     викликається в транзакції реєстрації."""
     return await CompanionRepository(db).add(
-        companion=Companion(user_id=user_id, name=DEFAULT_COMPANION_NAME, is_active=True)
+        companion=Companion(
+            user_id=user_id,
+            name=DEFAULT_COMPANION_NAME,
+            gender=DEFAULT_COMPANION_GENDER.value,
+            is_active=True,
+        )
     )
 
 
@@ -53,7 +59,12 @@ async def create_companion(
 
     # ===================== SAVE INACTIVE COMPANION =====================
     companion = await CompanionRepository(db).add(
-        companion=Companion(user_id=user_id, name=data.name, is_active=False)
+        companion=Companion(
+            user_id=user_id,
+            name=data.name,
+            gender=data.gender.value,
+            is_active=False,
+        )
     )
 
     # ===================== COMMIT AND RETURN =====================
@@ -73,7 +84,9 @@ async def update_companion(
     # ===================== COLLECT CHANGED FIELDS =====================
     changes = {
         field: value
-        for field, value in data.model_dump(exclude_unset=True, exclude_none=True).items()
+        for field, value in data.model_dump(
+            mode="json", exclude_unset=True, exclude_none=True
+        ).items()
         if value != getattr(companion, field)
     }
     if not changes:

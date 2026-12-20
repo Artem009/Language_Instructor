@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.companions.models import CompanionGender
+
 COMPANION_NAME_MAX_LENGTH = 50
 
 
@@ -16,6 +18,7 @@ class CompanionCreate(BaseModel):
     """Новий персонаж (створюється неактивним)."""
 
     name: str = Field(min_length=1, max_length=COMPANION_NAME_MAX_LENGTH)
+    gender: CompanionGender = CompanionGender.FEMALE
 
     @field_validator("name")
     @classmethod
@@ -27,6 +30,7 @@ class CompanionUpdate(BaseModel):
     """Змінюється лише те, що передали."""
 
     name: str | None = Field(default=None, min_length=1, max_length=COMPANION_NAME_MAX_LENGTH)
+    gender: CompanionGender | None = None
 
     @field_validator("name")
     @classmethod
@@ -41,5 +45,6 @@ class CompanionRead(BaseModel):
 
     id: int
     name: str
+    gender: CompanionGender
     is_active: bool
     created_at: datetime

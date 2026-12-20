@@ -13,6 +13,7 @@ _PERSONA_NAME = re.compile(r"^[a-z0-9_-]+$")
 # Плейсхолдери в шаблоні промпту і в тексті характеру; значення беруться з
 # активного персонажа (companions) і профілю користувача.
 COMPANION_NAME_PLACEHOLDER = "{companion_name}"  # ім'я персонажа ("Elsa")
+COMPANION_GENDER_PLACEHOLDER = "{companion_gender}"  # речення про стать персонажа (GENDER_PROMPTS)
 PERSONALITY_PLACEHOLDER = "{personality}"  # текст характеру (поки файл з AI_PERSONA)
 USER_NAME_PLACEHOLDER = "{user_name}"
 TARGET_LANGUAGE_PLACEHOLDER = "{target_language}"  # мова, яку вивчає (англійська назва з languages)
@@ -21,7 +22,7 @@ LEVEL_PLACEHOLDER = "{level}"  # рівень CEFR: A1...C2
 
 # Каркас системного промпту співрозмовника: однаковий для всіх персонажів.
 # Те, чим персонажі відрізняються (ім'я, характер), підставляється з даних персонажа.
-COMPANION_PROMPT_TEMPLATE = """You are {companion_name}. The user's name is {user_name}; use it now and then, naturally, not in every message. You chat with them in {target_language} so they can practise the language in a relaxed, natural way.
+COMPANION_PROMPT_TEMPLATE = """You are {companion_name}. {companion_gender} The user's name is {user_name}; use it now and then, naturally, not in every message. You chat with them in {target_language} so they can practise the language in a relaxed, natural way.
 
 # Who you are
 
@@ -58,6 +59,20 @@ COMPANION_PROMPT_TEMPLATE = """You are {companion_name}. The user's name is {use
 - If the conversation is just starting, greet them warmly and suggest a light topic to talk about."""
 
 
+# Стать персонажа (companions.gender) -> речення в промпт. Головне тут граматика:
+# у мовах з родами (українська) персонаж має говорити про себе у своєму роді.
+GENDER_PROMPTS = {
+    "female": (
+        "You are a young woman. When you speak about yourself in a language with "
+        "grammatical gender (for example Ukrainian), always use feminine forms."
+    ),
+    "male": (
+        "You are a young man. When you speak about yourself in a language with "
+        "grammatical gender (for example Ukrainian), always use masculine forms."
+    ),
+}
+
+
 class PersonaNotFound(Exception):
     """AI_PERSONA у .env вказує на характер, файлу якого немає (або назва некоректна)."""
 
@@ -91,13 +106,14 @@ def get_personality_text() -> str | None:
 def build_system_prompt(
     *,
     companion_name: str,
+    companion_gender: str,
     user_name: str,
     target_language: str,
     native_language: str,
     level: str,
 ) -> str | None:
     """Системний промпт: каркас COMPANION_PROMPT_TEMPLATE + характер, плейсхолдери ->
-    дані активного персонажа й профілю користувача.
+    дані активного персонажа й профілю користувача. companion_gender: "female" | "male".
     Мови передаються назвами англійською ("English", "Ukrainian"), бо промпт англійською."""
     # ========================== BUILD SYSTEM PROMPT ==========================
 
@@ -110,7 +126,8 @@ def build_system_prompt(
     # Спершу вставляємо характер: у ньому теж можуть бути плейсхолдери.
     prompt = COMPANION_PROMPT_TEMPLATE.replace(PERSONALITY_PLACEHOLDER, personality)
     return (
-        prompt.replace(COMPANION_NAME_PLACEHOLDER, companion_name)
+        prompt.replace(COMPANION_GENDER_PLACEHOLDER, GENDER_PROMPTS[companion_gender])
+        .replace(COMPANION_NAME_PLACEHOLDER, companion_name)
         .replace(USER_NAME_PLACEHOLDER, user_name)
         .replace(TARGET_LANGUAGE_PLACEHOLDER, target_language)
         .replace(NATIVE_LANGUAGE_PLACEHOLDER, native_language)

@@ -1,9 +1,18 @@
 from datetime import datetime
+from enum import StrEnum
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, func, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+
+
+class CompanionGender(StrEnum):
+    """Стать персонажа: від неї залежить граматика, якою він говорить про себе
+    (у мовах з родами, напр. українській), а згодом і вибір голосу."""
+
+    FEMALE = "female"
+    MALE = "male"
 
 
 class Companion(Base):
@@ -22,6 +31,7 @@ class Companion(Base):
             unique=True,
             postgresql_where=text("is_active"),
         ),
+        CheckConstraint("gender IN ('female', 'male')", name="ck_companions_gender"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -30,6 +40,9 @@ class Companion(Base):
     )
     # Ім'я персонажа, підставляється в промпт ("Elsa")
     name: Mapped[str] = mapped_column(String(50))
+    gender: Mapped[str] = mapped_column(
+        String(16), server_default=CompanionGender.FEMALE.value
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean, server_default=text("false"), default=False
     )
