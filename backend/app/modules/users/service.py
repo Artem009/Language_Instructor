@@ -15,6 +15,7 @@ from app.modules.sessions.service import create_session
 from app.modules.users.models import User
 from app.modules.users.redis_repository import UserRedisRepository
 from app.modules.users.repository import UserRepository
+from app.modules.companions.service import create_default_companion
 from app.modules.languages import service as languages_service
 from app.modules.plans.repository import PlanRepository
 from app.modules.users.schemas import UserLogin, UserRead, UserRegister, UserUpdate
@@ -72,6 +73,10 @@ async def register_user(
                 plan_id=plan.id,
             )
         )
+
+        # ===================== CREATE DEFAULT COMPANION (ELSA) =====================
+        # У тій самій транзакції: користувача без активного персонажа не буває.
+        await create_default_companion(db, user_id=user.id)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()

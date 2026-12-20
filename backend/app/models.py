@@ -1,6 +1,7 @@
 """Реєстр усіх моделей: імпорт цього файлу гарантує, що всі таблиці
 є в Base.metadata (потрібно для зовнішніх ключів і для Alembic).
 Новий модуль з моделями додаємо сюди."""
+from app.modules.companions.models import Companion  # noqa: F401
 from app.modules.hands_free.models import HandsFreeSession  # noqa: F401
 from app.modules.languages.models import Language  # noqa: F401
 from app.modules.messages.models import Message  # noqa: F401
