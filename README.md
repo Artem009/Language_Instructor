@@ -22,7 +22,7 @@ backend/app/
     redis.py           # клієнт Redis (redis.asyncio), get_redis
   modules/
     health/router.py   # /health і /health/db
-    users/             # POST /users/register, POST /users/login (JWT лише з session id), GET /users/me, POST /users/logout; таблиця users: id, name, email, password (хеш argon2)
+    users/             # POST /users/register, POST /users/login (JWT лише з session id), GET і PATCH /users/me, POST /users/logout; таблиця users
     <name>/            # новий модуль: router.py, service.py, models.py, schemas.py
 ```
 
@@ -64,6 +64,23 @@ docker compose up -d redis                    # Redis на localhost:6379 (та�
 - `VOICE_VAD_THRESHOLD` — чутливість 0–1 (0.5); більше = менше реагує на шум.
 
 Файли VAD копіюються в `frontend/public/vad/` автоматично перед `npm run dev` і `npm run build`. Мікрофон і утримання екрана працюють лише по HTTPS або на `localhost`.
+
+## Мови
+
+Доступні мови лежать у таблиці `languages`: англійська, німецька, іспанська, французька, італійська, польська й українська, кожна і для вивчення, і як рідна. Мову вивчення, рідну мову й рівень (A1–C2) користувач обирає при реєстрації, а потім може змінити в профілі. Від них залежать відповіді співрозмовника, підказка для розпізнавання, переклади у словнику й тексти в інтерфейсі. Сам інтерфейс українською.
+
+Нову мову додають без змін у коді:
+
+```sql
+INSERT INTO languages (code, name_en, name_native, can_target, can_native)
+VALUES ('cs', 'Czech', 'Čeština', true, true);
+```
+
+- `code` — код ISO 639-1; `name_en` іде в промпти AI, `name_native` показується у списках.
+- `can_target` і `can_native` — чи можна обрати мову для вивчення і як рідну. Якщо обидва `false`, мова прихована: її бачить лише користувач, якому її задано в БД.
+- До нової мови варто додати підказку для розпізнавання (наступний розділ).
+
+`GET /languages` працює без входу (для форми реєстрації) і віддає лише видимі мови; користувачеві, який увійшов, ще й його поточні. `POST /users/register` приймає необов'язкові `target_language`, `native_language` і `level`; без них діють `DEFAULT_TARGET_LANGUAGE`, `DEFAULT_NATIVE_LANGUAGE` і `DEFAULT_LEVEL` з `.env`. `STT_LANGUAGE` у `.env` має бути порожнім, інакше розпізнаватиметься лише одна мова.
 
 ## Підказка для розпізнавання мовлення
 

@@ -92,7 +92,7 @@ export function WordPopup({ picked, onClose }: { picked: PickedWord; onClose: ()
 
   const word = view.status === 'added' || view.status === 'known' ? view.word : null
   // Базова форма, якщо вона інша за натиснуте слово (running -> run).
-  const baseForm = word && word.word !== picked.word.toLowerCase() ? word.word : null
+  const baseForm = word && word.word.toLowerCase() !== picked.word.toLowerCase() ? word.word : null
 
   return (
     <div

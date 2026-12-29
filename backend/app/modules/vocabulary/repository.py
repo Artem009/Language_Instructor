@@ -59,11 +59,12 @@ class VocabularyRepository:
     async def get_by_word(
         self, *, user_id: int, word: str, word_lang: str
     ) -> Vocabulary | None:
-        """Для попапу: чи є це слово в словнику."""
+        """Чи є це слово в словнику, з великої літери чи з малої (Haus = haus)."""
+        lower = word.lower()
         return await self.db.scalar(
             select(Vocabulary).where(
                 Vocabulary.user_id == user_id,
-                Vocabulary.word == word,
+                Vocabulary.word.in_({word, lower, lower.capitalize()}),
                 Vocabulary.word_lang == word_lang,
             )
         )

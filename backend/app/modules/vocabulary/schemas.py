@@ -23,8 +23,8 @@ class VocabularyCreate(BaseModel):
     @field_validator("word")
     @classmethod
     def normalize_word(cls, v: str) -> str:
-        # У словнику слово зберігаємо в нижньому регістрі
-        return _not_empty(v, "word").lower()
+        # Регістр (Haus / run) вирішує сервіс: він залежить від мови
+        return _not_empty(v, "word")
 
 
 class VocabularyUpdate(BaseModel):

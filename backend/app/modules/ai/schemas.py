@@ -22,7 +22,8 @@ class WordTranslation(BaseModel):
     lemma: str = Field(
         default="",
         description="Base (dictionary) form of the word in its language, in lowercase, "
-        "e.g. running -> run, mice -> mouse. Empty if is_word_lang is false.",
+        "e.g. running -> run, mice -> mouse; only German nouns are capitalized: "
+        "Häuser -> Haus. Empty if is_word_lang is false.",
     )
     translation: str = Field(
         default="",

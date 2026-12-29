@@ -56,7 +56,7 @@ class Vocabulary(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    # Слово мовою word_lang (базова форма, у нижньому регістрі)
+    # Слово мовою word_lang (базова форма; у нижньому регістрі, крім німецьких іменників: Haus)
     word: Mapped[str] = mapped_column(String(100))
     # Мова слова = мова, яку користувач вивчав, коли додав слово (код ISO 639-1 з languages)
     word_lang: Mapped[str] = mapped_column(String(8))

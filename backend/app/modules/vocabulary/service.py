@@ -26,6 +26,10 @@ CARDS_LIMIT_DEFAULT = 20
 CARDS_LIMIT_MAX = 100
 
 
+# Мови, де іменники пишуться з великої літери (німецька, люксембурзька): das Haus.
+CAPITALIZED_NOUN_LANGS = {"de", "lb"}
+
+
 class WordNotFound(Exception):
     """Слова немає в словнику користувача (назовні це 404)."""
 
@@ -75,6 +79,11 @@ async def _get_own_word(db: AsyncSession, *, user_id: int, word_id: int) -> Voca
     return word
 
 
+def _dictionary_case(*, word: str, word_lang: str) -> str:
+    """Регістр слова у словнику: нижній, а в мовах, де іменники пишуться з великої, як є."""
+    return word if word_lang in CAPITALIZED_NOUN_LANGS else word.lower()
+
+
 async def add_word(
     db: AsyncSession,
     *,
@@ -92,8 +101,9 @@ async def add_word(
 
     # ===================== CHECK CLICKED WORD IS NOT IN VOCABULARY =====================
     # Щоб не платити за переклад слова, яке вже є.
+    clicked = _dictionary_case(word=data.word, word_lang=word_lang)
     existing = await repo.get_by_word(
-        user_id=user_id, word=data.word, word_lang=word_lang
+        user_id=user_id, word=clicked, word_lang=word_lang
     )
     if existing is not None:
         raise WordAlreadyExists(word=VocabularyRead.model_validate(existing))
@@ -104,7 +114,7 @@ async def add_word(
     # ===================== TRANSLATE WITH AI =====================
     try:
         result = await translate_word(
-            word=data.word,
+            word=clicked,
             word_lang=word_lang,
             translation_lang=translation_lang,
             context=data.context,
@@ -121,8 +131,8 @@ async def add_word(
 
     # ===================== CHECK BASE FORM IS NOT IN VOCABULARY =====================
     # running -> run: базова форма могла вже бути в словнику.
-    lemma = result.lemma.lower()
-    if lemma != data.word:
+    lemma = _dictionary_case(word=result.lemma, word_lang=word_lang)
+    if lemma != clicked:
         existing = await repo.get_by_word(
             user_id=user_id, word=lemma, word_lang=word_lang
         )
@@ -169,7 +179,7 @@ async def find_word(
 ) -> VocabularyRead | None:
     """Для попапу: слово зі словника або None, якщо його там немає."""
     found = await VocabularyRepository(db).get_by_word(
-        user_id=user_id, word=word.strip().lower(), word_lang=word_lang.strip().lower()
+        user_id=user_id, word=word.strip(), word_lang=word_lang.strip().lower()
     )
     return VocabularyRead.model_validate(found) if found else None
 
