@@ -1,5 +1,8 @@
 import type { RegisterPayload } from './api'
 
+// Текстові поля форми реєстрації (мови й рівень перевіряє validateLanguages).
+export type TextValues = Pick<RegisterPayload, 'name' | 'email' | 'password'>
+
 // Ті самі обмеження, що й у бекенді (UserRegister у backend/app/modules/users/schemas.py).
 export const LIMITS = { nameMax: 100, emailMax: 255, passwordMin: 8, passwordMax: 128 }
 
@@ -7,7 +10,7 @@ export type FieldErrors = Partial<Record<keyof RegisterPayload, string>>
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export function validateField(field: keyof RegisterPayload, value: string): string | undefined {
+export function validateField(field: keyof TextValues, value: string): string | undefined {
   switch (field) {
     case 'name':
       if (!value.trim()) return "Введіть ім'я"
@@ -25,12 +28,22 @@ export function validateField(field: keyof RegisterPayload, value: string): stri
   }
 }
 
-export function validateAll(values: RegisterPayload): FieldErrors {
+export function validateAll(values: TextValues): FieldErrors {
   const errors: FieldErrors = {}
   for (const field of ['name', 'email', 'password'] as const) {
     const error = validateField(field, values[field])
     if (error) errors[field] = error
   }
+  return errors
+}
+
+export const SAME_LANGUAGES = 'Мова, яку вивчаєте, має відрізнятися від рідної'
+
+export function validateLanguages(target: string, native: string): FieldErrors {
+  const errors: FieldErrors = {}
+  if (!target) errors.target_language = 'Оберіть мову'
+  if (!native) errors.native_language = 'Оберіть мову'
+  if (target && target === native) errors.target_language = SAME_LANGUAGES
   return errors
 }
 

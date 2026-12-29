@@ -92,3 +92,21 @@ async def get_current_user(
             await user_cache.set(user=user, expires_at=latest_expires_at)
 
     return user
+
+
+async def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+) -> UserRead | None:
+    """Залежність для роутів, відкритих і без входу: немає токена -> None,
+    є токен -> користувач (невалідний чи прострочений токен дає 401, як завжди)."""
+    # ========================== GET OPTIONAL USER ==========================
+
+    # ===================== NO TOKEN: ANONYMOUS =====================
+    if credentials is None:
+        return None
+
+    # ===================== TOKEN: SAME CHECKS AS EVERYWHERE =====================
+    current_session = await get_current_session(credentials=credentials, db=db, redis=redis)
+    return await get_current_user(current_session=current_session, db=db, redis=redis)

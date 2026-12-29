@@ -18,7 +18,7 @@ const RATINGS: { rating: Rating; label: string; hint: string; className: string 
 // Слова, що повернуться скоро (короткі кроки навчання), рахуємо в межах години.
 const SOON_MS = 60 * 60 * 1000
 
-// Вікно карток: англійське слово -> «Показати переклад» -> 4 оцінки -> наступна картка.
+// Вікно карток: слово мовою, яку вивчаєш, -> «Показати переклад» -> 4 оцінки -> наступна картка.
 export function CardsPage({ onReviewed }: { onReviewed: () => void }) {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [revealed, setRevealed] = useState(false)

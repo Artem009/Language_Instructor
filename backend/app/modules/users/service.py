@@ -46,6 +46,36 @@ class SameTargetAndNative(Exception):
     """Мова, яку вивчаєш, збігається з рідною."""
 
 
+async def validate_languages(
+    db: AsyncSession,
+    *,
+    chosen_target: str | None,
+    chosen_native: str | None,
+    fallback_target: str,
+    fallback_native: str,
+) -> None:
+    """Спільне для реєстрації і профілю: перевіряє мови, які обрав користувач (chosen_*).
+    fallback_* діють, якщо мову не обрано (поточні в профілі, з .env при реєстрації);
+    їх за таблицею не перевіряємо, вони можуть бути прихованими."""
+    # ========================== VALIDATE LANGUAGES ==========================
+
+    # ===================== VALIDATE TARGET LANGUAGE =====================
+    if chosen_target is not None:
+        language = await languages_service.get_language(db, code=chosen_target)
+        if language is None or not language.can_target:
+            raise LanguageNotAvailable(field="target_language", code=chosen_target)
+
+    # ===================== VALIDATE NATIVE LANGUAGE =====================
+    if chosen_native is not None:
+        language = await languages_service.get_language(db, code=chosen_native)
+        if language is None or not language.can_native:
+            raise LanguageNotAvailable(field="native_language", code=chosen_native)
+
+    # ===================== CHECK TARGET DIFFERS FROM NATIVE =====================
+    if (chosen_target or fallback_target) == (chosen_native or fallback_native):
+        raise SameTargetAndNative
+
+
 async def register_user(
     db: AsyncSession, *, redis: Redis, data: UserRegister
 ) -> tuple[UserRead, str]:
@@ -53,23 +83,32 @@ async def register_user(
     Повертає користувача без пароля і JWT, як після логіну."""
     # ========================== REGISTER ==========================
 
+    # ===================== VALIDATE LANGUAGES =====================
+    # Не передані мови й рівень беруться з .env; користувач змінить їх у профілі.
+    await validate_languages(
+        db,
+        chosen_target=data.target_language,
+        chosen_native=data.native_language,
+        fallback_target=settings.default_target_language,
+        fallback_native=settings.default_native_language,
+    )
+
     # ===================== FIND DEFAULT PLAN =====================
     # Код плану з .env (DEFAULT_PLAN), ліміти плану в таблиці plans.
     plan = await PlanRepository(db).get_by_code(code=settings.default_plan)
     if plan is None:
         raise DefaultPlanNotFound(settings.default_plan)
 
-    # ===================== SAVE USER WITH HASHED PASSWORD, DEFAULT LANGUAGES AND PLAN =====================
-    # Мови й рівень за замовчуванням беруться з .env; користувач змінить їх у профілі.
+    # ===================== SAVE USER WITH HASHED PASSWORD, LANGUAGES AND PLAN =====================
     try:
         user = await UserRepository(db).add(
             user=User(
                 name=data.name,
                 email=data.email,
                 password=hash_password(data.password),
-                target_language=settings.default_target_language,
-                native_language=settings.default_native_language,
-                level=settings.default_level,
+                target_language=data.target_language or settings.default_target_language,
+                native_language=data.native_language or settings.default_native_language,
+                level=data.level or settings.default_level,
                 plan_id=plan.id,
             )
         )
@@ -161,25 +200,14 @@ async def update_profile(
     if not changes:
         return user
 
-    # ===================== VALIDATE TARGET LANGUAGE =====================
-    if "target_language" in changes:
-        code = changes["target_language"]
-        language = await languages_service.get_language(db, code=code)
-        if language is None or not language.can_target:
-            raise LanguageNotAvailable(field="target_language", code=code)
-
-    # ===================== VALIDATE NATIVE LANGUAGE =====================
-    if "native_language" in changes:
-        code = changes["native_language"]
-        language = await languages_service.get_language(db, code=code)
-        if language is None or not language.can_native:
-            raise LanguageNotAvailable(field="native_language", code=code)
-
-    # ===================== CHECK TARGET DIFFERS FROM NATIVE =====================
-    target = changes.get("target_language", user.target_language)
-    native = changes.get("native_language", user.native_language)
-    if target == native:
-        raise SameTargetAndNative
+    # ===================== VALIDATE LANGUAGES =====================
+    await validate_languages(
+        db,
+        chosen_target=changes.get("target_language"),
+        chosen_native=changes.get("native_language"),
+        fallback_target=user.target_language,
+        fallback_native=user.native_language,
+    )
 
     # ===================== SAVE CHANGES =====================
     await UserRepository(db).update(user_id=user.id, changes=changes)

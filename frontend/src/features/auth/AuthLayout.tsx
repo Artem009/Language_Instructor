@@ -48,7 +48,7 @@ function BrandPanel() {
 
       <div className="relative">
         <h2 className="max-w-md text-4xl leading-tight font-semibold tracking-tight">
-          Говоріть англійською щодня. Без страху помилитися.
+          Говоріть новою мовою щодня. Без страху помилитися.
         </h2>
         <p className="mt-4 max-w-md text-lg text-white/80">
           Ваш AI-співрозмовник підтримає розмову на будь-яку тему, а нові слова одразу потраплять у ваш словник.

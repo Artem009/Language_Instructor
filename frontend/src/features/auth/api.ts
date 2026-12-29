@@ -1,11 +1,19 @@
 import { apiGet, apiPost } from '../../lib/api'
 
-export type RegisterPayload = { name: string; email: string; password: string }
 export type LoginPayload = { email: string; password: string }
 // Рівень за шкалою CEFR
 export type Level = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'
 // target_language: мова, яку вивчає; native_language: рідна (коди з таблиці languages)
 export type User = { id: number; name: string; email: string; target_language: string; native_language: string; level: Level }
+
+export type RegisterPayload = {
+  name: string
+  email: string
+  password: string
+  target_language: string
+  native_language: string
+  level: Level
+}
 
 // Реєстрація одразу авторизує: у відповіді користувач і токен.
 export function register(payload: RegisterPayload) {

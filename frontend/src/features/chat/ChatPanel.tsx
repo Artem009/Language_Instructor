@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { AlertIcon, ArrowLeftIcon, ChatIcon, MicIcon, SendIcon, SpeakerIcon, SpinnerIcon, StopIcon, WaveIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import { ApiError } from '../../lib/api'
+import { languageBy } from '../../lib/languageName'
 import {
   aiFailure,
   errorText,
@@ -55,7 +56,7 @@ type Reply = { status: 'idle' } | { status: 'typing' } | { status: 'failed'; tex
 
 // Вибраний чат: стрічка повідомлень і поле вводу. Без real-time: повідомлення користувача
 // показуємо одразу (напівпрозорим), а відповідь AI додаємо, коли її поверне сервер.
-export function ChatPanel({ roomId }: { roomId: number }) {
+export function ChatPanel({ roomId, targetLanguage }: { roomId: number; targetLanguage: string }) {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [pending, setPending] = useState<Pending | null>(null)
@@ -453,7 +454,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
               <ChatIcon className="size-7" />
             </div>
             <p className="font-medium text-slate-700">Тут поки тихо</p>
-            <p className="mt-1 max-w-xs text-sm text-slate-500">Напишіть перше повідомлення англійською. Помилятися можна!</p>
+            <p className="mt-1 max-w-xs text-sm text-slate-500">Напишіть перше повідомлення {languageBy(targetLanguage)}. Помилятися можна!</p>
           </div>
         ) : (
           <ul className="mx-auto flex max-w-3xl flex-col gap-3">
@@ -480,6 +481,7 @@ export function ChatPanel({ roomId }: { roomId: number }) {
       </div>
       {handsFree ? (
         <HandsFreePanel
+          targetLanguage={targetLanguage}
           stage={
             loopError
               ? 'error'
@@ -608,9 +610,10 @@ function HandsFreeToggle({ on, disabled, onToggle }: { on: boolean; disabled: bo
 type HandsFreeStage = 'loading' | 'listening' | 'speaking' | 'thinking' | 'replying' | 'paused' | 'error'
 
 // Великі підписи, щоб було видно з іншого кінця кухні.
+// Підказку для listening (якою мовою говорити) підставляє HandsFreePanel.
 const STAGES: Record<HandsFreeStage, { title: string; hint: string; orb: string; text: string }> = {
   loading: { title: 'Вмикаю мікрофон…', hint: 'Дозвольте доступ, якщо браузер питає', orb: 'from-slate-400 to-slate-500', text: 'text-slate-600' },
-  listening: { title: 'Слухаю', hint: 'Говоріть англійською', orb: 'from-emerald-400 to-teal-500', text: 'text-emerald-700' },
+  listening: { title: 'Слухаю', hint: '', orb: 'from-emerald-400 to-teal-500', text: 'text-emerald-700' },
   speaking: { title: 'Чую вас…', hint: 'Пауза завершить фразу', orb: 'from-rose-500 to-pink-500', text: 'text-rose-600' },
   thinking: { title: 'Думаю…', hint: 'Мікрофон на паузі', orb: 'from-indigo-500 to-violet-500', text: 'text-indigo-700' },
   replying: { title: 'Говорить…', hint: 'Мікрофон на паузі', orb: 'from-violet-500 to-fuchsia-500', text: 'text-violet-700' },
@@ -622,6 +625,7 @@ const formatSeconds = (ms: number) => `${(ms / 1000).toLocaleString('uk-UA', { m
 
 // Великий індикатор режиму розмови над полем вводу: стан, підказка й кнопка «Стоп».
 function HandsFreePanel({
+  targetLanguage,
   stage,
   silenceMs,
   screenMaySleep,
@@ -631,6 +635,7 @@ function HandsFreePanel({
   onResume,
   onStop,
 }: {
+  targetLanguage: string
   stage: HandsFreeStage
   silenceMs: number | null
   screenMaySleep: boolean
@@ -641,7 +646,12 @@ function HandsFreePanel({
   onStop: () => void
 }) {
   const s = STAGES[stage]
-  const hint = stage === 'speaking' && silenceMs !== null ? `Пауза ${formatSeconds(silenceMs)} завершить фразу` : s.hint
+  const hint =
+    stage === 'listening'
+      ? `Говоріть ${languageBy(targetLanguage)}`
+      : stage === 'speaking' && silenceMs !== null
+        ? `Пауза ${formatSeconds(silenceMs)} завершить фразу`
+        : s.hint
   return (
     <section
       aria-label="Режим розмови"

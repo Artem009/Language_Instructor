@@ -108,7 +108,7 @@ export function Dashboard({ view }: { view: DashboardView }) {
     // Екран закріплено по видимій області (див. useVisualViewport): сторінка не прокручується,
     // скролиться лише стрічка повідомлень, тож шапка з «Режимом розмови» завжди на місці.
     <div className="fixed inset-x-0 top-[var(--app-top,0px)] flex h-[var(--app-height,100dvh)] overflow-hidden">
-      <WelcomeToast />
+      <WelcomeToast targetLanguage={user.target_language} />
       <Sidebar
         user={user}
         rooms={rooms}
@@ -126,7 +126,7 @@ export function Dashboard({ view }: { view: DashboardView }) {
       />
       <main className={`relative min-w-0 flex-1 flex-col ${showMain ? 'flex' : 'hidden md:flex'}`}>
         {view.kind === 'chat' ? (
-          <ChatPanel key={view.roomId} roomId={view.roomId} />
+          <ChatPanel key={view.roomId} roomId={view.roomId} targetLanguage={user.target_language} />
         ) : view.kind === 'vocabulary' ? (
           <VocabularyPage />
         ) : view.kind === 'cards' ? (

@@ -20,6 +20,21 @@ from app.modules.users.schemas import (
 router = APIRouter(prefix="/users", tags=["users"])
 
 
+def _language_error(
+    exc: service.LanguageNotAvailable | service.SameTargetAndNative,
+) -> HTTPException:
+    """422 для мов: однаково при реєстрації і зміні профілю."""
+    if isinstance(exc, service.LanguageNotAvailable):
+        return HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {"message": "Language is not available", "field": exc.field, "code": exc.code},
+        )
+    return HTTPException(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "Target and native languages must differ",
+    )
+
+
 @router.post(
     "/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED
 )
@@ -28,11 +43,14 @@ async def register(
     db: AsyncSession = Depends(get_db),
     redis: Redis = Depends(get_redis),
 ):
-    """Реєстрація з автоматичним входом: у відповіді користувач і access_token."""
+    """Реєстрація з автоматичним входом: у відповіді користувач і access_token.
+    Мови й рівень необов'язкові: без них діють значення з .env."""
     try:
         user, token = await service.register_user(db, redis=redis, data=data)
     except service.EmailAlreadyRegistered:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+    except (service.LanguageNotAvailable, service.SameTargetAndNative) as exc:
+        raise _language_error(exc)
     return RegisterResponse(user=user, access_token=token)
 
 
@@ -64,16 +82,8 @@ async def update_me(
     """Зміна мови, яку вивчаєш, рідної мови і рівня (лише передані поля)."""
     try:
         return await service.update_profile(db, redis=redis, user=user, data=data)
-    except service.LanguageNotAvailable as exc:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            {"message": "Language is not available", "field": exc.field, "code": exc.code},
-        )
-    except service.SameTargetAndNative:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Target and native languages must differ",
-        )
+    except (service.LanguageNotAvailable, service.SameTargetAndNative) as exc:
+        raise _language_error(exc)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { CloseIcon, SparklesIcon } from '../../components/icons'
 import { consumeWelcome, peekWelcome } from '../../lib/auth'
+import { languageObject } from '../../lib/languageName'
 
 // Вітальний тост зверху: з'являється один раз одразу після реєстрації, закривається хрестиком.
-export function WelcomeToast() {
+export function WelcomeToast({ targetLanguage }: { targetLanguage: string }) {
   const [name, setName] = useState(peekWelcome)
 
   // Прапорець стираємо одразу: після перезавантаження сторінки тост уже не з'явиться.
@@ -22,7 +23,7 @@ export function WelcomeToast() {
         </div>
         <div className="min-w-0 flex-1 pt-0.5">
           <p className="font-semibold">Вітаємо, {name}! 🎉</p>
-          <p className="mt-0.5 text-sm text-white/85">Акаунт створено. Почніть перший чат і практикуйте англійську.</p>
+          <p className="mt-0.5 text-sm text-white/85">Акаунт створено. Почніть перший чат і практикуйте {languageObject(targetLanguage)}.</p>
         </div>
         <button
           type="button"

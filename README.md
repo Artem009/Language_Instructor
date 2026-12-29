@@ -22,7 +22,7 @@ backend/app/
     redis.py           # клієнт Redis (redis.asyncio), get_redis
   modules/
     health/router.py   # /health і /health/db
-    users/             # POST /users/register, POST /users/login (JWT лише з session id), GET /users/me, POST /users/logout; таблиця users: id, name, email, password (хеш argon2)
+    users/             # POST /users/register, POST /users/login (JWT лише з session id), GET і PATCH /users/me, POST /users/logout; таблиця users
     <name>/            # новий модуль: router.py, service.py, models.py, schemas.py
 ```
 
@@ -65,9 +65,26 @@ docker compose up -d redis                    # Redis на localhost:6379 (та�
 
 Файли VAD копіюються в `frontend/public/vad/` автоматично перед `npm run dev` і `npm run build`. Мікрофон і утримання екрана працюють лише по HTTPS або на `localhost`.
 
+## Мови
+
+Доступні мови лежать у таблиці `languages`: англійська, німецька, іспанська, французька, італійська, польська й українська, кожна і для вивчення, і як рідна. Мову вивчення, рідну мову й рівень (A1–C2) користувач обирає при реєстрації, а потім може змінити в профілі. Від них залежать відповіді співрозмовника, підказка для розпізнавання, переклади у словнику й тексти в інтерфейсі. Сам інтерфейс українською.
+
+Нову мову додають без змін у коді:
+
+```sql
+INSERT INTO languages (code, name_en, name_native, can_target, can_native)
+VALUES ('cs', 'Czech', 'Čeština', true, true);
+```
+
+- `code` — код ISO 639-1; `name_en` іде в промпти AI, `name_native` показується у списках.
+- `can_target` і `can_native` — чи можна обрати мову для вивчення і як рідну. Якщо обидва `false`, мова прихована: її бачить лише користувач, якому її задано в БД.
+- До нової мови варто додати підказку для розпізнавання (наступний розділ).
+
+`GET /languages` працює без входу (для форми реєстрації) і віддає лише видимі мови; користувачеві, який увійшов, ще й його поточні. `POST /users/register` приймає необов'язкові `target_language`, `native_language` і `level`; без них діють `DEFAULT_TARGET_LANGUAGE`, `DEFAULT_NATIVE_LANGUAGE` і `DEFAULT_LEVEL` з `.env`. `STT_LANGUAGE` у `.env` має бути порожнім, інакше розпізнаватиметься лише одна мова.
+
 ## Підказка для розпізнавання мовлення
 
-Щоб розпізнавання (OpenAI STT) не плутало схожі мови (напр. українську з російською), у запит додається підказка з таблиці `stt_prompts` за парою мов користувача (`target_language`, `native_language`). Текст пишеться рідною мовою користувача: якими мовами він говорить і з якою схожою мовою їх не плутати. Міграція додає пари en+uk, uk+en, en+ru, uk+ru, ru+uk, ru+en (і приховану мову `ru` у `languages`, якщо її ще немає); якщо для пари рядка немає, підказка не надсилається. Нову пару додають вручну:
+Щоб розпізнавання (OpenAI STT) не плутало схожі мови (напр. українську з російською), у запит додається підказка з таблиці `stt_prompts` за парою мов користувача (`target_language`, `native_language`). Текст пишеться рідною мовою користувача: якими мовами він говорить і з якою схожою мовою їх не плутати. Міграції додають пари en+uk, uk+en, en+ru, uk+ru, ru+uk, ru+en (і приховану мову `ru` у `languages`, якщо її ще немає), а також німецьку, іспанську, французьку, італійську й польську в парі з українською в обидва боки; якщо для пари рядка немає, підказка не надсилається. Нову пару додають вручну:
 
 ```sql
 INSERT INTO stt_prompts (target_language, native_language, prompt)
