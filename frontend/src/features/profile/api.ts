@@ -10,7 +10,8 @@ export type Language = {
   can_native: boolean
 }
 
-// Доступні мови плюс поточні мови користувача (навіть приховані, з прапорцями false).
+// Доступні мови. Працює і без входу (реєстрація); після входу ще й поточні мови
+// користувача, навіть приховані (з прапорцями false).
 export function getLanguages() {
   return apiGet<Language[]>('/languages')
 }

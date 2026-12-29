@@ -1,6 +1,7 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
-import { AlertIcon, ArrowLeftIcon, CheckIcon, ChevronDownIcon, SpinnerIcon } from '../../components/icons'
+import { useEffect, useState, type FormEvent } from 'react'
+import { AlertIcon, ArrowLeftIcon, CheckIcon, SpinnerIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
+import { SelectField } from '../../components/SelectField'
 import type { Level, User } from '../auth/api'
 import { getLanguages, LEVELS, profileErrorText, updateProfile, type Language } from './api'
 
@@ -119,7 +120,7 @@ export function ProfilePage({ user, onSaved }: { user: User; onSaved: (user: Use
               <p className="mt-1 text-sm text-slate-500">Ельза говорить мовою, яку ви вивчаєте, і пояснює рідною.</p>
 
               <div className="mt-5 space-y-4">
-                <Select
+                <SelectField
                   label="Вивчаю"
                   value={form.target_language}
                   onChange={(v) => update({ target_language: v })}
@@ -129,9 +130,9 @@ export function ProfilePage({ user, onSaved }: { user: User; onSaved: (user: Use
                       {l.name_native}
                     </option>
                   ))}
-                </Select>
+                </SelectField>
 
-                <Select
+                <SelectField
                   label="Рідна мова"
                   hint="Нею Ельза пояснює слова, нею ж перекладаються слова у словнику."
                   value={form.native_language}
@@ -142,15 +143,15 @@ export function ProfilePage({ user, onSaved }: { user: User; onSaved: (user: Use
                       {l.name_native}
                     </option>
                   ))}
-                </Select>
+                </SelectField>
 
-                <Select label="Рівень" value={form.level} onChange={(v) => update({ level: v as Level })}>
+                <SelectField label="Рівень" value={form.level} onChange={(v) => update({ level: v as Level })}>
                   {LEVELS.map((l) => (
                     <option key={l.value} value={l.value}>
                       {l.label}
                     </option>
                   ))}
-                </Select>
+                </SelectField>
               </div>
 
               {form.target_language !== user.target_language && !sameLanguages && (
@@ -190,40 +191,5 @@ export function ProfilePage({ user, onSaved }: { user: User; onSaved: (user: Use
         </div>
       </div>
     </>
-  )
-}
-
-function Select({
-  label,
-  hint,
-  value,
-  onChange,
-  children,
-}: {
-  label: string
-  hint?: string
-  value: string
-  onChange: (value: string) => void
-  children: ReactNode
-}) {
-  const id = useId()
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-slate-700">
-        {label}
-      </label>
-      <div className="relative">
-        <select
-          id={id}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-3 pr-10 text-base text-slate-900 shadow-sm transition hover:border-slate-300 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 focus:outline-none"
-        >
-          {children}
-        </select>
-        <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3.5 size-5 -translate-y-1/2 text-slate-400" />
-      </div>
-      {hint && <p className="mt-1.5 text-xs text-slate-500">{hint}</p>}
-    </div>
   )
 }

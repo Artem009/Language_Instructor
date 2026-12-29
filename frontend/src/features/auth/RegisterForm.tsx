@@ -1,24 +1,72 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { AlertIcon, LockIcon, MailIcon, SpinnerIcon, UserIcon } from '../../components/icons'
+import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
 import { ApiError, NetworkError, type ValidationIssue } from '../../lib/api'
 import { Link } from '../../components/Link'
 import { setToken, setWelcome } from '../../lib/auth'
 import { navigate } from '../../lib/router'
-import { register, type RegisterPayload } from './api'
+import { getLanguages, LEVELS, type Language } from '../profile/api'
+import { register, type Level } from './api'
 import { PasswordStrength } from './PasswordStrength'
-import { LIMITS, validateAll, validateField, type FieldErrors } from './validation'
+import { LIMITS, SAME_LANGUAGES, validateAll, validateField, validateLanguages, type FieldErrors, type TextValues } from './validation'
 
-type Field = keyof RegisterPayload
+type Field = keyof TextValues
+type Languages = { target_language: string; native_language: string }
+type LanguagesLoad = { status: 'loading' } | { status: 'error' } | { status: 'ready'; languages: Language[] }
 
-const EMPTY: RegisterPayload = { name: '', email: '', password: '' }
+const EMPTY: TextValues = { name: '', email: '', password: '' }
+// Інтерфейс українською, тож рідною пропонуємо українську (якщо її можна обрати).
+const DEFAULT_NATIVE = 'uk'
+const DEFAULT_LEVEL: Level = 'B1'
 
 export function RegisterForm() {
-  const [values, setValues] = useState<RegisterPayload>(EMPTY)
+  const [values, setValues] = useState<TextValues>(EMPTY)
+  const [languages, setLanguages] = useState<Languages>({ target_language: '', native_language: '' })
+  const [level, setLevel] = useState<Level>(DEFAULT_LEVEL)
+  const [load, setLoad] = useState<LanguagesLoad>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    getLanguages()
+      .then((list) => {
+        if (cancelled) return
+        setLoad({ status: 'ready', languages: list })
+        // Після повторного завантаження прибираємо вибір, якого вже немає у списку.
+        const targets = list.filter((l) => l.can_target).map((l) => l.code)
+        const natives = list.filter((l) => l.can_native).map((l) => l.code)
+        setLanguages((v) => ({
+          target_language: targets.includes(v.target_language) ? v.target_language : '',
+          native_language: [v.native_language, DEFAULT_NATIVE].find((c) => natives.includes(c)) ?? '',
+        }))
+      })
+      .catch(() => !cancelled && setLoad({ status: 'error' }))
+    return () => {
+      cancelled = true
+    }
+  }, [attempt])
+
+  function reloadLanguages() {
+    setLoad({ status: 'loading' })
+    setAttempt((n) => n + 1)
+  }
+
+  const updateLanguage = (field: keyof Languages) => (code: string) => {
+    const next = { ...languages, [field]: code }
+    setLanguages(next)
+    // Однакові мови видно одразу, а «Оберіть мову» лише після відправки.
+    const same = next.target_language !== '' && next.target_language === next.native_language
+    setErrors((errs) => ({
+      ...errs,
+      [field]: undefined,
+      target_language: same ? SAME_LANGUAGES : errs.target_language === SAME_LANGUAGES || field === 'target_language' ? undefined : errs.target_language,
+    }))
+  }
 
   const update = (field: Field) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value
@@ -39,14 +87,24 @@ export function RegisterForm() {
     e.preventDefault()
     setFormError(null)
 
-    const clientErrors = validateAll(values)
+    const clientErrors: FieldErrors = {
+      ...validateAll(values),
+      // Поки списку мов немає, обрати нічого: про це каже блок під списками.
+      ...(load.status === 'ready' ? validateLanguages(languages.target_language, languages.native_language) : {}),
+    }
     setTouched({ name: true, email: true, password: true })
     setErrors(clientErrors)
-    if (Object.keys(clientErrors).length) return
+    if (Object.keys(clientErrors).length || load.status !== 'ready') return
 
     setSubmitting(true)
     try {
-      const { user, access_token } = await register({ ...values, name: values.name.trim(), email: values.email.trim() })
+      const { user, access_token } = await register({
+        ...values,
+        ...languages,
+        level,
+        name: values.name.trim(),
+        email: values.email.trim(),
+      })
       // Одразу авторизовані: зберігаємо токен, вітання покаже дашборд (один раз).
       setWelcome(user.name)
       setToken(access_token)
@@ -65,6 +123,17 @@ export function RegisterForm() {
         }
         setErrors(serverErrors)
         if (!Object.keys(serverErrors).length) setFormError('Перевірте введені дані')
+      } else if (err instanceof ApiError && err.status === 422 && typeof err.detail === 'string') {
+        setErrors({ target_language: SAME_LANGUAGES })
+      } else if (err instanceof ApiError && err.status === 422) {
+        // Мову прибрали зі списку, поки форма була відкрита: {message, field, code}.
+        const field = (err.detail as { field?: string } | null)?.field
+        if (field === 'target_language' || field === 'native_language') {
+          setErrors({ [field]: 'Цю мову зараз не можна обрати' })
+          reloadLanguages()
+        } else {
+          setFormError('Перевірте введені дані')
+        }
       } else if (err instanceof NetworkError) {
         setFormError('Не вдається зв’язатися із сервером. Перевірте, чи запущений бекенд.')
       } else {
@@ -128,6 +197,72 @@ export function RegisterForm() {
         disabled={submitting}
         hint={<PasswordStrength password={values.password} />}
       />
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <SelectField
+          label="Вивчаю"
+          name="target_language"
+          value={languages.target_language}
+          onChange={updateLanguage('target_language')}
+          error={errors.target_language}
+          disabled={submitting || load.status !== 'ready'}
+        >
+          <option value="" disabled>
+            {load.status === 'loading' ? 'Завантажую…' : 'Оберіть мову'}
+          </option>
+          {load.status === 'ready' &&
+            load.languages
+              .filter((l) => l.can_target)
+              .map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name_native}
+                </option>
+              ))}
+        </SelectField>
+        <SelectField
+          label="Рідна мова"
+          name="native_language"
+          value={languages.native_language}
+          onChange={updateLanguage('native_language')}
+          error={errors.native_language}
+          disabled={submitting || load.status !== 'ready'}
+        >
+          <option value="" disabled>
+            {load.status === 'loading' ? 'Завантажую…' : 'Оберіть мову'}
+          </option>
+          {load.status === 'ready' &&
+            load.languages
+              .filter((l) => l.can_native)
+              .map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name_native}
+                </option>
+              ))}
+        </SelectField>
+      </div>
+      {load.status === 'error' && (
+        <p role="alert" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-rose-600">
+          <AlertIcon className="size-4 shrink-0" />
+          Не вдалося завантажити мови.
+          <button type="button" onClick={reloadLanguages} className="font-medium text-indigo-600 hover:text-indigo-700 hover:underline">
+            Спробувати ще раз
+          </button>
+        </p>
+      )}
+      <SelectField
+        label="Рівень"
+        name="level"
+        hint="Мови й рівень можна змінити потім у профілі."
+        value={level}
+        onChange={(v) => setLevel(v as Level)}
+        disabled={submitting}
+      >
+        {LEVELS.map((l) => (
+          <option key={l.value} value={l.value}>
+            {l.label}
+          </option>
+        ))}
+      </SelectField>
 
       <button
         type="submit"
