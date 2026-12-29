@@ -39,14 +39,14 @@ export default function App() {
 
   if (route.page === 'login') {
     return (
-      <AuthLayout title="З поверненням!" subtitle="Увійдіть, щоб продовжити розмови англійською.">
+      <AuthLayout title="З поверненням!" subtitle="Увійдіть, щоб продовжити розмови.">
         <LoginForm />
       </AuthLayout>
     )
   }
   if (route.page === 'register') {
     return (
-      <AuthLayout title="Створіть акаунт" subtitle="Кілька секунд, і можна починати практикувати англійську.">
+      <AuthLayout title="Створіть акаунт" subtitle="Кілька секунд, і можна починати розмовляти.">
         <RegisterForm />
       </AuthLayout>
     )
