@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.redis import get_redis
+from app.modules.consents.router import consents_error
+from app.modules.consents.service import ConsentsRequired
 from app.modules.sessions import service as sessions_service
 from app.modules.sessions.dependencies import get_current_session, get_current_user
 from app.modules.sessions.schemas import CurrentSession
@@ -45,9 +47,12 @@ async def register(
     redis: Redis = Depends(get_redis),
 ):
     """Реєстрація з автоматичним входом: у відповіді користувач і access_token.
-    Мови й рівень необов'язкові: без них діють значення з .env."""
+    Мови й рівень необов'язкові: без них діють значення з .env.
+    Без чинних версій усіх згод (consents) акаунт не створюється: 422."""
     try:
         user, token = await service.register_user(db, redis=redis, data=data)
+    except ConsentsRequired as exc:
+        raise consents_error(exc)
     except service.EmailAlreadyRegistered:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
     except (service.LanguageNotAvailable, service.SameTargetAndNative) as exc:

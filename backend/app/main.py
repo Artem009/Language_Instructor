@@ -7,6 +7,7 @@ import app.models  # noqa: F401  (реєструє всі моделі)
 from app.core.config import settings
 from app.core.database import engine
 from app.core.redis import redis_client
+from app.modules.consents.router import router as consents_router
 from app.modules.hands_free.router import router as hands_free_router
 from app.modules.health.router import router as health_router
 from app.modules.languages.router import router as languages_router
@@ -47,6 +48,7 @@ app.add_exception_handler(PlanLimitReached, plan_limit_handler)
 # Кожен модуль (app/modules/<name>/) має свій router; підключаємо їх тут.
 app.include_router(health_router)
 app.include_router(users_router)
+app.include_router(consents_router)
 app.include_router(usage_router)
 app.include_router(plans_router)
 app.include_router(languages_router)

@@ -23,6 +23,7 @@ backend/app/
   modules/
     health/router.py   # /health і /health/db
     users/             # POST /users/register, POST /users/login (JWT лише з session id), GET і PATCH /users/me, POST /users/logout, POST /users/me/delete (видалення акаунта); таблиця users
+    consents/          # згоди користувача (18+, умови, політика, AI-сервіси) з версією і датою: GET і POST /consents; чинні версії в documents.py; таблиця consents
     <name>/            # новий модуль: router.py, service.py, models.py, schemas.py
 ```
 

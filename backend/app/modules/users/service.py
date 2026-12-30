@@ -19,6 +19,9 @@ from app.modules.users.models import User
 from app.modules.users.redis_repository import UserRedisRepository
 from app.modules.users.repository import UserRepository
 from app.modules.companions.service import create_default_companion
+from app.modules.consents.documents import ConsentKind
+from app.modules.consents.repository import ConsentRepository
+from app.modules.consents.service import validate_consents
 from app.modules.languages import service as languages_service
 from app.modules.plans.repository import PlanRepository
 from app.modules.users.schemas import UserLogin, UserRead, UserRegister, UserUpdate
@@ -90,6 +93,10 @@ async def register_user(
     Повертає користувача без пароля і JWT, як після логіну."""
     # ========================== REGISTER ==========================
 
+    # ===================== VALIDATE CONSENTS =====================
+    # Без 18+, умов, політики й згоди на AI акаунт не створюємо.
+    validate_consents(accepted=data.consents, required=list(ConsentKind))
+
     # ===================== VALIDATE LANGUAGES =====================
     # Не передані мови й рівень беруться з .env; користувач змінить їх у профілі.
     await validate_languages(
@@ -123,6 +130,10 @@ async def register_user(
         # ===================== CREATE DEFAULT COMPANION (ELSA) =====================
         # У тій самій транзакції: користувача без активного персонажа не буває.
         await create_default_companion(db, user_id=user.id)
+
+        # ===================== SAVE CONSENTS =====================
+        # Теж у тій самій транзакції: акаунта без доказу згод не буде.
+        await ConsentRepository(db).add_current(user_id=user.id, kinds=list(ConsentKind))
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
