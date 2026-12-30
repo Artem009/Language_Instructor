@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { LogoIcon } from '../../components/icons'
+import { LegalLinks } from '../legal/LegalLinks'
 
 // Двоколонковий макет: ліворуч бренд-панель (на десктопі), праворуч форма.
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
@@ -24,7 +25,7 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
             {children}
           </div>
 
-          <p className="mt-6 text-center text-xs text-slate-400">Ваші дані зберігаються лише на нашому сервері.</p>
+          <LegalLinks className="mt-6 justify-center text-xs" />
         </div>
       </main>
     </div>

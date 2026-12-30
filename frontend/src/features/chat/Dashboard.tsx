@@ -82,6 +82,11 @@ export function Dashboard({ view }: { view: DashboardView }) {
     navigate(`/chats/${room.id}`)
   }
 
+  function onRoomDeleted(id: number) {
+    setRooms((list) => list?.filter((r) => r.id !== id) ?? null)
+    if (id === roomId) navigate('/', { replace: true })
+  }
+
   if (!user || !rooms) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
@@ -121,6 +126,7 @@ export function Dashboard({ view }: { view: DashboardView }) {
         companionsActive={view.kind === 'companions'}
         dueCount={dueCount}
         onRoomCreated={onRoomCreated}
+        onRoomDeleted={onRoomDeleted}
         onLogout={onLogout}
         className={showMain ? 'hidden md:flex' : 'flex'}
       />
