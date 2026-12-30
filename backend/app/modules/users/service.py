@@ -127,7 +127,7 @@ async def register_user(
             )
         )
 
-        # ===================== CREATE DEFAULT COMPANION (ELSA) =====================
+        # ===================== CREATE DEFAULT COMPANION =====================
         # У тій самій транзакції: користувача без активного персонажа не буває.
         await create_default_companion(db, user_id=user.id)
 

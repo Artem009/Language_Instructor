@@ -3,12 +3,12 @@ import { BookIcon, CheckIcon, SpinnerIcon } from '../../components/icons'
 import type { VocabMode } from '../chat/api'
 
 const MODES: { value: VocabMode; label: string; short: string; hint: string }[] = [
-  { value: 'off', label: 'Вимкнено', short: 'Вимк', hint: 'Ельза не тренує слова' },
+  { value: 'off', label: 'Вимкнено', short: 'Вимк', hint: 'Слова зі словника не тренуються' },
   { value: 'auto', label: 'Авто', short: 'Авто', hint: 'Найслабші слова зі словника' },
   { value: 'manual', label: 'Вручну', short: 'Вручну', hint: 'Слова, позначені галочкою' },
 ]
 
-// Кнопка в шапці чату: як Ельза тренує слова зі словника. Список відкривається під кнопкою.
+// Кнопка в шапці чату: як персонаж тренує слова зі словника. Список відкривається під кнопкою.
 // onChange міняє режим одразу (оптимістично) і кидає помилку, якщо сервер не зберіг
 // (тоді батько вже повернув старий режим, а меню лишається відкритим з текстом помилки).
 export function VocabModeMenu({
@@ -49,7 +49,7 @@ export function VocabModeMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Тренування слів: ${current.label}`}
-        title="Як Ельза тренує слова зі словника"
+        title="Як тренувати слова зі словника в розмові"
         onClick={() => {
           setOpen((v) => !v)
           setError(null)
@@ -70,7 +70,7 @@ export function VocabModeMenu({
           // На телефоні меню на всю ширину під шапкою (кнопка не з краю, справа-зліва не влазить).
           className="fixed inset-x-3 top-16 z-30 overflow-hidden sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10"
         >
-          <p className="px-3 pt-2 pb-1.5 text-xs font-medium tracking-wide text-slate-400 uppercase">Ельза тренує слова</p>
+          <p className="px-3 pt-2 pb-1.5 text-xs font-medium tracking-wide text-slate-400 uppercase">Тренування слів у розмові</p>
           {MODES.map((m) => (
             <button
               key={m.value}

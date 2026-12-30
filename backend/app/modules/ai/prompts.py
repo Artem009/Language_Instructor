@@ -1,6 +1,6 @@
 # Плейсхолдери в шаблоні промпту і в тексті характеру; значення беруться з
 # активного персонажа (companions) і профілю користувача.
-COMPANION_NAME_PLACEHOLDER = "{companion_name}"  # ім'я персонажа ("Elsa")
+COMPANION_NAME_PLACEHOLDER = "{companion_name}"  # ім'я персонажа ("Mariana")
 COMPANION_GENDER_PLACEHOLDER = "{companion_gender}"  # речення про стать персонажа (GENDER_PROMPTS)
 PERSONALITY_PLACEHOLDER = "{personality}"  # текст характеру (personalities.prompt)
 USER_NAME_PLACEHOLDER = "{user_name}"

@@ -216,7 +216,7 @@ async def get_cards(
 async def get_training_words(
     db: AsyncSession, *, user_id: int, mode: VocabMode, word_lang: str
 ) -> list[VocabularyRead]:
-    """Слова, які Ельза тренує в кімнаті: auto = найслабші, manual = активні, off = жодних.
+    """Слова, які персонаж тренує в кімнаті: auto = найслабші, manual = активні, off = жодних.
     Лише слова мови word_lang (мова, яку користувач зараз вивчає).
 
     Скільки слів: VOCAB_TRAINING_WORDS у .env.

@@ -1,7 +1,7 @@
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, NetworkError } from '../../lib/api'
 import { limitReached, limitText } from '../plans/api'
 
-// Як Ельза тренує слова зі словника в цьому чаті: не тренує / найслабші / позначені галочкою.
+// Як персонаж тренує слова зі словника в цьому чаті: не тренує / найслабші / позначені галочкою.
 export type VocabMode = 'off' | 'auto' | 'manual'
 export type Room = { id: number; title: string; vocab_mode: VocabMode; created_at: string }
 export type Message = {

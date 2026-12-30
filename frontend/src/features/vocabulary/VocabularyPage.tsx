@@ -29,7 +29,7 @@ function dueLabel(due: string): string {
   return `Повтор ${relative.format(Math.round(hours / 24), 'day')}`
 }
 
-// Сторінка словника: усі слова користувача, галочка «Тренувати з Ельзою», видалення.
+// Сторінка словника: усі слова користувача, галочка «Тренувати в розмові», видалення.
 export function VocabularyPage() {
   const [filter, setFilter] = useState<Filter>('all')
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -116,7 +116,7 @@ export function VocabularyPage() {
             {(
               [
                 ['all', 'Усі слова'],
-                ['active', 'Треную з Ельзою'],
+                ['active', 'Треную в розмові'],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -272,7 +272,7 @@ function WordCard({ word, onToggle, onDelete }: { word: VocabularyWord; onToggle
           >
             {word.is_active && <CheckIcon className="size-4" strokeWidth={2.5} />}
           </span>
-          <span className={`text-sm font-medium ${word.is_active ? 'text-indigo-700' : 'text-slate-600'}`}>Тренувати з Ельзою</span>
+          <span className={`text-sm font-medium ${word.is_active ? 'text-indigo-700' : 'text-slate-600'}`}>Тренувати в розмові</span>
         </label>
       )}
     </li>

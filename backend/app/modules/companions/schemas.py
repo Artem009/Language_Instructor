@@ -9,7 +9,7 @@ COMPANION_NAME_MAX_LENGTH = 50
 INTONATION_MAX_LENGTH = 500
 
 
-# Ім'я: слова з літер будь-якої абетки (Elsa, Олеся, Jean-Luc, O'Neil, Mary Ann),
+# Ім'я: слова з літер будь-якої абетки (Mariana, Олеся, Jean-Luc, O'Neil, Mary Ann),
 # між словами один пробіл, дефіс або апостроф. Без цифр, дужок і службових символів:
 # ім'я підставляється в промпт.
 _NAME_PATTERN = re.compile(r"^[^\W\d_]+(?:[ '’-][^\W\d_]+)*$")

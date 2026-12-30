@@ -67,7 +67,7 @@ class Vocabulary(Base):
     translation: Mapped[str] = mapped_column(Text)
     # Речення з чату, в якому трапилось слово
     context: Mapped[str | None] = mapped_column(Text)
-    # Активні слова Ельза вплітає в розмову
+    # Активні слова персонаж вплітає в розмову
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="false")
 
     # ===== Повторення (FSRS) =====

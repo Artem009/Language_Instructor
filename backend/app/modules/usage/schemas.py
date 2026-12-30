@@ -43,7 +43,7 @@ class DayStats(BaseModel):
     date: date
     # Скільки реплік сказав користувач (текст, мікрофон, режим розмови)
     user_messages: int
-    # Скільки відповідей дала Ельза
+    # Скільки відповідей дав AI
     assistant_messages: int
     # Секунд у режимі розмови
     hands_free_seconds: int
