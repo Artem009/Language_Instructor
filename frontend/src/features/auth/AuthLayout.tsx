@@ -1,33 +1,37 @@
 import type { ReactNode } from 'react'
+import { BetaBanner } from '../../components/BetaBanner'
 import { LogoIcon } from '../../components/icons'
 import { LegalLinks } from '../legal/LegalLinks'
 
 // Двоколонковий макет: ліворуч бренд-панель (на десктопі), праворуч форма.
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-full">
-      <BrandPanel />
+    <div className="flex min-h-full flex-col">
+      <BetaBanner />
+      <div className="flex flex-1">
+        <BrandPanel />
 
-      <main className="relative flex flex-1 items-center justify-center overflow-hidden px-5 py-10 sm:px-8">
-        {/* М'які кольорові плями на фоні */}
-        <div aria-hidden className="pointer-events-none absolute -top-32 -right-32 size-96 rounded-full bg-fuchsia-200/40 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-40 -left-24 size-96 rounded-full bg-indigo-200/50 blur-3xl" />
+        <main className="relative flex flex-1 items-center justify-center overflow-hidden px-5 py-10 sm:px-8">
+          {/* М'які кольорові плями на фоні */}
+          <div aria-hidden className="pointer-events-none absolute -top-32 -right-32 size-96 rounded-full bg-fuchsia-200/40 blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -bottom-40 -left-24 size-96 rounded-full bg-indigo-200/50 blur-3xl" />
 
-        <div className="relative w-full max-w-md">
-          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <LogoIcon className="size-9" />
-            <span className="text-lg font-semibold tracking-tight">Language Instructor</span>
+          <div className="relative w-full max-w-md">
+            <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+              <LogoIcon className="size-9" />
+              <span className="text-lg font-semibold tracking-tight">Language Instructor</span>
+            </div>
+
+            <div className="rounded-3xl border border-white/60 bg-white/70 p-7 shadow-xl shadow-slate-900/5 backdrop-blur-xl sm:p-9">
+              <h1 className="text-[28px] leading-tight font-semibold tracking-tight text-slate-900">{title}</h1>
+              <p className="mt-2 mb-7 text-slate-500">{subtitle}</p>
+              {children}
+            </div>
+
+            <LegalLinks className="mt-6 justify-center text-xs" />
           </div>
-
-          <div className="rounded-3xl border border-white/60 bg-white/70 p-7 shadow-xl shadow-slate-900/5 backdrop-blur-xl sm:p-9">
-            <h1 className="text-[28px] leading-tight font-semibold tracking-tight text-slate-900">{title}</h1>
-            <p className="mt-2 mb-7 text-slate-500">{subtitle}</p>
-            {children}
-          </div>
-
-          <LegalLinks className="mt-6 justify-center text-xs" />
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   )
 }

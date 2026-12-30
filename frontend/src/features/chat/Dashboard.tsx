@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { BetaBanner } from '../../components/BetaBanner'
 import { LogoIcon } from '../../components/icons'
 import { clearToken } from '../../lib/auth'
 import { navigate } from '../../lib/router'
@@ -128,43 +129,47 @@ export function Dashboard({ view }: { view: DashboardView }) {
   return (
     // Екран закріплено по видимій області (див. useVisualViewport): сторінка не прокручується,
     // скролиться лише стрічка повідомлень, тож шапка з «Режимом розмови» завжди на місці.
-    <div className="fixed inset-x-0 top-[var(--app-top,0px)] flex h-[var(--app-height,100dvh)] overflow-hidden">
+    <div className="fixed inset-x-0 top-[var(--app-top,0px)] flex h-[var(--app-height,100dvh)] flex-col overflow-hidden">
       <WelcomeToast targetLanguage={user.target_language} />
-      <Sidebar
-        user={user}
-        rooms={rooms}
-        activeRoomId={roomId}
-        vocabularyActive={view.kind === 'vocabulary'}
-        cardsActive={view.kind === 'cards'}
-        profileActive={view.kind === 'profile'}
-        plansActive={view.kind === 'plans'}
-        statsActive={view.kind === 'stats'}
-        companionsActive={view.kind === 'companions'}
-        dueCount={dueCount}
-        onRoomCreated={onRoomCreated}
-        onRoomDeleted={onRoomDeleted}
-        onLogout={onLogout}
-        className={showMain ? 'hidden md:flex' : 'flex'}
-      />
-      <main className={`relative min-w-0 flex-1 flex-col ${showMain ? 'flex' : 'hidden md:flex'}`}>
-        {view.kind === 'chat' ? (
-          <ChatPanel key={view.roomId} roomId={view.roomId} targetLanguage={user.target_language} />
-        ) : view.kind === 'vocabulary' ? (
-          <VocabularyPage />
-        ) : view.kind === 'cards' ? (
-          <CardsPage onReviewed={refreshDue} />
-        ) : view.kind === 'profile' ? (
-          <ProfilePage user={user} onSaved={setUser} />
-        ) : view.kind === 'plans' ? (
-          <PlansPage />
-        ) : view.kind === 'stats' ? (
-          <StatsPage />
-        ) : view.kind === 'companions' ? (
-          <CompanionsPage />
-        ) : (
-          <EmptyChat hasRooms={rooms.length > 0} />
-        )}
-      </main>
+      {/* Лише у списку чатів: у самому чаті місце потрібне для розмови. */}
+      {view.kind === 'home' && <BetaBanner />}
+      <div className="flex min-h-0 flex-1">
+        <Sidebar
+          user={user}
+          rooms={rooms}
+          activeRoomId={roomId}
+          vocabularyActive={view.kind === 'vocabulary'}
+          cardsActive={view.kind === 'cards'}
+          profileActive={view.kind === 'profile'}
+          plansActive={view.kind === 'plans'}
+          statsActive={view.kind === 'stats'}
+          companionsActive={view.kind === 'companions'}
+          dueCount={dueCount}
+          onRoomCreated={onRoomCreated}
+          onRoomDeleted={onRoomDeleted}
+          onLogout={onLogout}
+          className={showMain ? 'hidden md:flex' : 'flex'}
+        />
+        <main className={`relative min-w-0 flex-1 flex-col ${showMain ? 'flex' : 'hidden md:flex'}`}>
+          {view.kind === 'chat' ? (
+            <ChatPanel key={view.roomId} roomId={view.roomId} targetLanguage={user.target_language} />
+          ) : view.kind === 'vocabulary' ? (
+            <VocabularyPage />
+          ) : view.kind === 'cards' ? (
+            <CardsPage onReviewed={refreshDue} />
+          ) : view.kind === 'profile' ? (
+            <ProfilePage user={user} onSaved={setUser} />
+          ) : view.kind === 'plans' ? (
+            <PlansPage />
+          ) : view.kind === 'stats' ? (
+            <StatsPage />
+          ) : view.kind === 'companions' ? (
+            <CompanionsPage />
+          ) : (
+            <EmptyChat hasRooms={rooms.length > 0} />
+          )}
+        </main>
+      </div>
     </div>
   )
 }
