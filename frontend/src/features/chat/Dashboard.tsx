@@ -4,6 +4,8 @@ import { clearToken } from '../../lib/auth'
 import { navigate } from '../../lib/router'
 import { useVisualViewport } from '../../lib/useVisualViewport'
 import { getMe, logout, type User } from '../auth/api'
+import { getConsents, type ConsentsStatus } from '../consents/api'
+import { ConsentGate } from '../consents/ConsentGate'
 import { errorText, listRooms, type Room } from './api'
 import { CARDS_COUNT_MAX, getCards } from '../vocabulary/api'
 import { CardsPage } from '../vocabulary/CardsPage'
@@ -34,6 +36,7 @@ export function Dashboard({ view }: { view: DashboardView }) {
   const showMain = view.kind !== 'home'
   const [user, setUser] = useState<User | null>(null)
   const [rooms, setRooms] = useState<Room[] | null>(null)
+  const [consents, setConsents] = useState<ConsentsStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   // Скільки карток чекає на повторення (лічильник у бічній панелі). null = ще не знаємо.
@@ -53,11 +56,12 @@ export function Dashboard({ view }: { view: DashboardView }) {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([getMe(), listRooms()])
-      .then(([me, list]) => {
+    Promise.all([getMe(), listRooms(), getConsents()])
+      .then(([me, list, status]) => {
         if (cancelled) return
         setUser(me)
         setRooms(list)
+        setConsents(status)
         setLoadError(null)
       })
       // 401 сюди теж потрапить, але токен уже стерто, і App перекине на вхід.
@@ -87,7 +91,7 @@ export function Dashboard({ view }: { view: DashboardView }) {
     if (id === roomId) navigate('/', { replace: true })
   }
 
-  if (!user || !rooms) {
+  if (!user || !rooms || !consents) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
         <LogoIcon className={`size-12 ${loadError ? '' : 'animate-pulse'}`} />
@@ -106,6 +110,18 @@ export function Dashboard({ view }: { view: DashboardView }) {
           <p className="text-sm text-slate-400">Завантажуємо ваші чати…</p>
         )}
       </div>
+    )
+  }
+
+  // Без чинних згод застосунок не показуємо: їх просимо перед усім іншим.
+  if (!consents.complete) {
+    return (
+      <ConsentGate
+        status={consents}
+        email={user.email}
+        onAccepted={() => setConsents({ ...consents, complete: true })}
+        onLogout={onLogout}
+      />
     )
   }
 

@@ -6,6 +6,8 @@ import { ApiError, NetworkError, type ValidationIssue } from '../../lib/api'
 import { Link } from '../../components/Link'
 import { setToken, setWelcome } from '../../lib/auth'
 import { navigate } from '../../lib/router'
+import { ALL_KINDS, allChecked, CONSENTS_OUTDATED, isConsentsOutdated, toAccept, type CheckedBoxes } from '../consents/api'
+import { ConsentCheckboxes } from '../consents/ConsentCheckboxes'
 import { getLanguages, LEVELS, type Language } from '../profile/api'
 import { register, type Level } from './api'
 import { PasswordStrength } from './PasswordStrength'
@@ -30,6 +32,8 @@ export function RegisterForm() {
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [consents, setConsents] = useState<CheckedBoxes>({})
+  const [showConsentErrors, setShowConsentErrors] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -94,7 +98,8 @@ export function RegisterForm() {
     }
     setTouched({ name: true, email: true, password: true })
     setErrors(clientErrors)
-    if (Object.keys(clientErrors).length || load.status !== 'ready') return
+    setShowConsentErrors(true)
+    if (Object.keys(clientErrors).length || !allChecked(ALL_KINDS, consents) || load.status !== 'ready') return
 
     setSubmitting(true)
     try {
@@ -104,6 +109,7 @@ export function RegisterForm() {
         level,
         name: values.name.trim(),
         email: values.email.trim(),
+        consents: toAccept(ALL_KINDS),
       })
       // Одразу авторизовані: зберігаємо токен, вітання покаже дашборд (один раз).
       setWelcome(user.name)
@@ -113,6 +119,8 @@ export function RegisterForm() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setErrors({ email: 'Цей email уже зареєстрований' })
+      } else if (isConsentsOutdated(err)) {
+        setFormError(CONSENTS_OUTDATED)
       } else if (err instanceof ApiError && err.status === 422 && Array.isArray(err.detail)) {
         const serverErrors: FieldErrors = {}
         for (const issue of err.detail as ValidationIssue[]) {
@@ -263,6 +271,8 @@ export function RegisterForm() {
           </option>
         ))}
       </SelectField>
+
+      <ConsentCheckboxes kinds={ALL_KINDS} checked={consents} onChange={setConsents} showErrors={showConsentErrors} disabled={submitting} />
 
       <button
         type="submit"

@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from '../../lib/api'
+import type { ConsentAccept } from '../consents/api'
 
 export type LoginPayload = { email: string; password: string }
 // Рівень за шкалою CEFR
@@ -13,6 +14,8 @@ export type RegisterPayload = {
   target_language: string
   native_language: string
   level: Level
+  // Без чинних версій усіх згод бекенд акаунт не створить.
+  consents: ConsentAccept[]
 }
 
 // Реєстрація одразу авторизує: у відповіді користувач і токен.
