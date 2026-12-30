@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react'
-import { AlertIcon, LockIcon, MailIcon, SpinnerIcon } from '../../components/icons'
+import { useEffect, useState, type FormEvent } from 'react'
+import { AlertIcon, CheckIcon, LockIcon, MailIcon, SpinnerIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import { TextField } from '../../components/TextField'
 import { ApiError, NetworkError } from '../../lib/api'
-import { setToken } from '../../lib/auth'
+import { consumeAccountDeleted, peekAccountDeleted, setToken } from '../../lib/auth'
 import { navigate } from '../../lib/router'
 import { login, type LoginPayload } from './api'
 import { LIMITS, validateField } from './validation'
@@ -23,6 +23,10 @@ export function LoginForm() {
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [accountDeleted] = useState(peekAccountDeleted)
+
+  // Прапорець стираємо одразу: після перезавантаження сторінки повідомлення вже не з'явиться.
+  useEffect(() => consumeAccountDeleted(), [])
 
   const update = (field: Field) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value
@@ -71,6 +75,12 @@ export function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">
+      {accountDeleted && !formError && (
+        <div role="status" className="animate-fade-up flex gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <CheckIcon className="mt-0.5 size-5 shrink-0" />
+          <p>Акаунт і всі ваші дані видалено.</p>
+        </div>
+      )}
       {formError && (
         <div role="alert" className="animate-fade-up flex gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           <AlertIcon className="mt-0.5 size-5 shrink-0" />

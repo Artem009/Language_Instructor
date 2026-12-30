@@ -4,6 +4,8 @@ import { useSyncExternalStore } from 'react'
 const TOKEN_KEY = 'li:token'
 // Ім'я для вітального тосту: ставимо після реєстрації, показуємо один раз.
 const WELCOME_KEY = 'li:welcome'
+// Акаунт щойно видалено: сторінка входу один раз показує підтвердження.
+const DELETED_KEY = 'li:account-deleted'
 
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
@@ -48,4 +50,16 @@ export function peekWelcome(): string | null {
 
 export function consumeWelcome() {
   sessionStorage.removeItem(WELCOME_KEY)
+}
+
+export function setAccountDeleted() {
+  sessionStorage.setItem(DELETED_KEY, '1')
+}
+
+export function peekAccountDeleted(): boolean {
+  return sessionStorage.getItem(DELETED_KEY) !== null
+}
+
+export function consumeAccountDeleted() {
+  sessionStorage.removeItem(DELETED_KEY)
 }

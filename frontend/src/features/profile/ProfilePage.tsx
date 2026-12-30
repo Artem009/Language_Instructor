@@ -4,6 +4,7 @@ import { Link } from '../../components/Link'
 import { SelectField } from '../../components/SelectField'
 import type { Level, User } from '../auth/api'
 import { getLanguages, LEVELS, profileErrorText, updateProfile, type Language } from './api'
+import { DeleteAccountCard } from './DeleteAccountCard'
 
 type Form = { target_language: string; native_language: string; level: Level }
 
@@ -188,6 +189,8 @@ export function ProfilePage({ user, onSaved }: { user: User; onSaved: (user: Use
               </div>
             </form>
           )}
+
+          <DeleteAccountCard email={user.email} />
         </div>
       </div>
     </>
