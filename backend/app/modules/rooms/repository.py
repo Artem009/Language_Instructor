@@ -33,3 +33,9 @@ class RoomRepository:
     async def delete(self, *, room_id: int) -> None:
         """Видаляє саму кімнату (без commit)."""
         await self.db.execute(delete(Room).where(Room.id == room_id))
+
+    async def delete_many(self, *, room_ids: list[int]) -> None:
+        """Видаляє кілька кімнат (без commit). Їхні повідомлення, зв'язки з користувачами
+        й сесії режиму розмови прибирає БД (ON DELETE CASCADE)."""
+        if room_ids:
+            await self.db.execute(delete(Room).where(Room.id.in_(room_ids)))

@@ -1,4 +1,4 @@
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.users.models import User
@@ -53,3 +53,8 @@ class UserRepository:
             await self.db.execute(
                 update(User).where(User.id == user_id).values(**changes)
             )
+
+    async def delete(self, *, user_id: int) -> None:
+        """Видаляє користувача (без commit). Його сесії, словник, персонажів, лічильники
+        й членство в кімнатах прибирає БД (ON DELETE CASCADE); самі кімнати ні."""
+        await self.db.execute(delete(User).where(User.id == user_id))

@@ -1,6 +1,7 @@
 from sqlalchemy import delete, exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.modules.room_members.models import RoomMember
 from app.modules.rooms.models import Room
@@ -42,6 +43,19 @@ class RoomMemberRepository:
             .order_by(Room.created_at.desc(), Room.id.desc())
             .limit(limit)
             .offset(offset)
+        )
+        return list(result)
+
+    async def get_sole_room_ids(self, *, user_id: int) -> list[int]:
+        """Id кімнат, де користувач єдиний учасник."""
+        other = aliased(RoomMember)
+        result = await self.db.scalars(
+            select(RoomMember.room_id).where(
+                RoomMember.user_id == user_id,
+                ~exists().where(
+                    other.room_id == RoomMember.room_id, other.user_id != user_id
+                ),
+            )
         )
         return list(result)
 

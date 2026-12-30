@@ -9,6 +9,7 @@ from app.modules.sessions.dependencies import get_current_session, get_current_u
 from app.modules.sessions.schemas import CurrentSession
 from app.modules.users import service
 from app.modules.users.schemas import (
+    AccountDelete,
     RegisterResponse,
     TokenResponse,
     UserLogin,
@@ -84,6 +85,21 @@ async def update_me(
         return await service.update_profile(db, redis=redis, user=user, data=data)
     except (service.LanguageNotAvailable, service.SameTargetAndNative) as exc:
         raise _language_error(exc)
+
+
+@router.post("/me/delete", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_me(
+    data: AccountDelete,
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+) -> None:
+    """Назавжди видаляє акаунт з усіма даними. Невірний пароль: 403
+    (не 401, бо сесія дійсна і фронтенд не має виходити з акаунта)."""
+    try:
+        await service.delete_account(db, redis=redis, user=user, password=data.password)
+    except service.WrongPassword:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Wrong password")
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

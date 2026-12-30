@@ -63,6 +63,12 @@ class UserLogin(BaseModel):
         return v.lower()
 
 
+class AccountDelete(BaseModel):
+    """Підтвердження видалення акаунта поточним паролем."""
+
+    password: str = Field(min_length=1, max_length=128)
+
+
 class TokenResponse(BaseModel):
     access_token: str
 

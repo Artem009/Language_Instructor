@@ -22,7 +22,7 @@ backend/app/
     redis.py           # клієнт Redis (redis.asyncio), get_redis
   modules/
     health/router.py   # /health і /health/db
-    users/             # POST /users/register, POST /users/login (JWT лише з session id), GET і PATCH /users/me, POST /users/logout; таблиця users
+    users/             # POST /users/register, POST /users/login (JWT лише з session id), GET і PATCH /users/me, POST /users/logout, POST /users/me/delete (видалення акаунта); таблиця users
     <name>/            # новий модуль: router.py, service.py, models.py, schemas.py
 ```
 
