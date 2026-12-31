@@ -4,11 +4,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.redis import get_redis
+from app.modules.consents.router import consents_error
+from app.modules.consents.service import ConsentsRequired
 from app.modules.sessions import service as sessions_service
 from app.modules.sessions.dependencies import get_current_session, get_current_user
 from app.modules.sessions.schemas import CurrentSession
 from app.modules.users import service
 from app.modules.users.schemas import (
+    AccountDelete,
     RegisterResponse,
     TokenResponse,
     UserLogin,
@@ -44,9 +47,12 @@ async def register(
     redis: Redis = Depends(get_redis),
 ):
     """Реєстрація з автоматичним входом: у відповіді користувач і access_token.
-    Мови й рівень необов'язкові: без них діють значення з .env."""
+    Мови й рівень необов'язкові: без них діють значення з .env.
+    Без чинних версій усіх згод (consents) акаунт не створюється: 422."""
     try:
         user, token = await service.register_user(db, redis=redis, data=data)
+    except ConsentsRequired as exc:
+        raise consents_error(exc)
     except service.EmailAlreadyRegistered:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
     except (service.LanguageNotAvailable, service.SameTargetAndNative) as exc:
@@ -84,6 +90,21 @@ async def update_me(
         return await service.update_profile(db, redis=redis, user=user, data=data)
     except (service.LanguageNotAvailable, service.SameTargetAndNative) as exc:
         raise _language_error(exc)
+
+
+@router.post("/me/delete", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_me(
+    data: AccountDelete,
+    user: UserRead = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+) -> None:
+    """Назавжди видаляє акаунт з усіма даними. Невірний пароль: 403
+    (не 401, бо сесія дійсна і фронтенд не має виходити з акаунта)."""
+    try:
+        await service.delete_account(db, redis=redis, user=user, password=data.password)
+    except service.WrongPassword:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Wrong password")
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

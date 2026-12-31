@@ -1,5 +1,6 @@
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.modules.consents.schemas import ConsentsAccept
 from app.modules.users.enums import CefrLevel
 
 
@@ -17,8 +18,9 @@ class LanguageSettings(BaseModel):
         return v.strip().lower() if isinstance(v, str) else v
 
 
-class UserRegister(LanguageSettings):
-    """Реєстрація. Не передані мови й рівень беруться з .env (DEFAULT_*)."""
+class UserRegister(LanguageSettings, ConsentsAccept):
+    """Реєстрація. Не передані мови й рівень беруться з .env (DEFAULT_*).
+    consents обов'язкове: чинні версії всіх згод перевіряє сервіс."""
 
     name: str = Field(min_length=1, max_length=100)
     email: EmailStr = Field(max_length=255)
@@ -61,6 +63,12 @@ class UserLogin(BaseModel):
     @classmethod
     def lower_email(cls, v: str) -> str:
         return v.lower()
+
+
+class AccountDelete(BaseModel):
+    """Підтвердження видалення акаунта поточним паролем."""
+
+    password: str = Field(min_length=1, max_length=128)
 
 
 class TokenResponse(BaseModel):

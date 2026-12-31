@@ -53,7 +53,7 @@ export const previewVoice = (code: string, intonation: string | null) =>
   apiPostBlob(`/tts-voices/${encodeURIComponent(code)}/preview`, { intonation })
 
 // Імена за замовчуванням, як на сервері (DEFAULT_COMPANION_NAMES).
-export const DEFAULT_NAMES: Record<Gender, string> = { female: 'Elsa', male: 'Leo' }
+export const DEFAULT_NAMES: Record<Gender, string> = { female: 'Mariana', male: 'Adrian' }
 export const GENDER_LABELS: Record<Gender, string> = { female: 'Жінка', male: 'Чоловік' }
 
 // Як на сервері: літери будь-якої абетки, між словами один пробіл, дефіс чи апостроф.

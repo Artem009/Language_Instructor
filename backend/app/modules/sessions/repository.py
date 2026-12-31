@@ -22,6 +22,13 @@ class SessionRepository:
             select(func.max(Session.expires_at)).where(Session.user_id == user_id)
         )
 
+    async def get_ids_by_user_id(self, *, user_id: int) -> list[uuid.UUID]:
+        """Id усіх сесій користувача (на всіх пристроях)."""
+        result = await self.db.scalars(
+            select(Session.id).where(Session.user_id == user_id)
+        )
+        return list(result)
+
     async def add(self, *, session: Session) -> Session:
         """Додає сесію і робить flush, щоб отримати id (без commit)."""
         self.db.add(session)

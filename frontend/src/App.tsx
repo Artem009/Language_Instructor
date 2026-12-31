@@ -3,13 +3,16 @@ import { AuthLayout } from './features/auth/AuthLayout'
 import { LoginForm } from './features/auth/LoginForm'
 import { RegisterForm } from './features/auth/RegisterForm'
 import { Dashboard, type DashboardView } from './features/chat/Dashboard'
+import { LegalPage, type LegalDoc } from './features/legal/LegalPage'
 import { useToken } from './lib/auth'
 import { navigate, usePath } from './lib/router'
 
-// Маршрути: /login, /register (лише без токена), /, /chats/:id, /vocabulary, /cards, /profile, /plans, /stats і /companions (лише з токеном).
-type Route = { redirect: string } | { page: 'login' } | { page: 'register' } | { page: 'dashboard'; view: DashboardView }
+// Маршрути: /privacy і /terms (для всіх), /login, /register (лише без токена), /, /chats/:id, /vocabulary, /cards, /profile, /plans, /stats і /companions (лише з токеном).
+type Route = { redirect: string } | { page: 'legal'; doc: LegalDoc } | { page: 'login' } | { page: 'register' } | { page: 'dashboard'; view: DashboardView }
 
 function resolve(path: string, authed: boolean): Route {
+  if (path === '/privacy') return { page: 'legal', doc: 'privacy' }
+  if (path === '/terms') return { page: 'legal', doc: 'terms' }
   if (path === '/login') return authed ? { redirect: '/' } : { page: 'login' }
   if (path === '/register') return authed ? { redirect: '/' } : { page: 'register' }
   if (!authed) return { redirect: '/login' }
@@ -37,6 +40,7 @@ export default function App() {
 
   if ('redirect' in route) return null
 
+  if (route.page === 'legal') return <LegalPage doc={route.doc} authed={!!token} />
   if (route.page === 'login') {
     return (
       <AuthLayout title="З поверненням!" subtitle="Увійдіть, щоб продовжити розмови.">

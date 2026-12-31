@@ -4,6 +4,8 @@ import { Link } from '../../components/Link'
 import { SelectField } from '../../components/SelectField'
 import type { Level, User } from '../auth/api'
 import { getLanguages, LEVELS, profileErrorText, updateProfile, type Language } from './api'
+import { LegalLinks } from '../legal/LegalLinks'
+import { DeleteAccountCard } from './DeleteAccountCard'
 
 type Form = { target_language: string; native_language: string; level: Level }
 
@@ -117,7 +119,7 @@ export function ProfilePage({ user, onSaved }: { user: User; onSaved: (user: Use
           {load.status === 'ready' && (
             <form onSubmit={onSubmit} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <h2 className="text-base font-semibold text-slate-900">Мови й рівень</h2>
-              <p className="mt-1 text-sm text-slate-500">Ельза говорить мовою, яку ви вивчаєте, і пояснює рідною.</p>
+              <p className="mt-1 text-sm text-slate-500">Персонаж говорить мовою, яку ви вивчаєте, і пояснює рідною.</p>
 
               <div className="mt-5 space-y-4">
                 <SelectField
@@ -134,7 +136,7 @@ export function ProfilePage({ user, onSaved }: { user: User; onSaved: (user: Use
 
                 <SelectField
                   label="Рідна мова"
-                  hint="Нею Ельза пояснює слова, нею ж перекладаються слова у словнику."
+                  hint="Нею персонаж пояснює слова, нею ж перекладаються слова у словнику."
                   value={form.native_language}
                   onChange={(v) => update({ native_language: v })}
                 >
@@ -188,6 +190,9 @@ export function ProfilePage({ user, onSaved }: { user: User; onSaved: (user: Use
               </div>
             </form>
           )}
+
+          <DeleteAccountCard email={user.email} />
+          <LegalLinks className="mt-6 justify-center text-sm" />
         </div>
       </div>
     </>

@@ -110,7 +110,7 @@ async def generate_assistant_reply(
 
     # ===================== LOAD ACTIVE COMPANION =====================
     # Персонаж створюється при реєстрації (і міграцією для старих користувачів);
-    # якщо його раптом немає, розмовляє Ельза за замовчуванням, а не помилка.
+    # якщо його раптом немає, розмовляє персонаж за замовчуванням, а не помилка.
     companion = await get_active_companion(db, user_id=user_id)
     companion_name = companion.name if companion else DEFAULT_COMPANION_NAME
     companion_gender = companion.gender if companion else DEFAULT_COMPANION_GENDER
@@ -375,5 +375,5 @@ async def get_room_messages(
 async def count_messages_by_day(
     db: AsyncSession, *, user_id: int, days: list[tuple[date, datetime, datetime]]
 ) -> dict[date, tuple[int, int]]:
-    """Репліки по днях (межі днів передає викликач): день -> (користувача, Ельзи)."""
+    """Репліки по днях (межі днів передає викликач): день -> (користувача, AI)."""
     return await MessageRepository(db).count_by_day(user_id=user_id, days=days)

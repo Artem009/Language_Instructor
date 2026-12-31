@@ -41,6 +41,8 @@ class TtsRepository:
                 "mime_type": GEMINI_AUDIO_MIME[settings.tts_format],
             },
             generation_config={"speech_config": [{"voice": voice}]},
+            # Без цього Google зберігає текст і аудіо кожного запиту (платний тариф: 55 днів).
+            store=False,
         )
 
         audio = interaction.output_audio

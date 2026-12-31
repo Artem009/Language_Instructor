@@ -9,13 +9,19 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
+from app.modules.room_members.repository import RoomMemberRepository
+from app.modules.rooms.repository import RoomRepository
 from app.modules.sessions.redis_repository import SessionRedisRepository
+from app.modules.sessions.repository import SessionRepository
 from app.modules.sessions.schemas import SessionCacheData
 from app.modules.sessions.service import create_session
 from app.modules.users.models import User
 from app.modules.users.redis_repository import UserRedisRepository
 from app.modules.users.repository import UserRepository
 from app.modules.companions.service import create_default_companion
+from app.modules.consents.documents import ConsentKind
+from app.modules.consents.repository import ConsentRepository
+from app.modules.consents.service import validate_consents
 from app.modules.languages import service as languages_service
 from app.modules.plans.repository import PlanRepository
 from app.modules.users.schemas import UserLogin, UserRead, UserRegister, UserUpdate
@@ -27,6 +33,10 @@ class EmailAlreadyRegistered(Exception):
 
 class InvalidCredentials(Exception):
     pass
+
+
+class WrongPassword(Exception):
+    """Пароль для підтвердження дії не збігається з паролем акаунта."""
 
 
 class LanguageNotAvailable(Exception):
@@ -83,6 +93,10 @@ async def register_user(
     Повертає користувача без пароля і JWT, як після логіну."""
     # ========================== REGISTER ==========================
 
+    # ===================== VALIDATE CONSENTS =====================
+    # Без 18+, умов, політики й згоди на AI акаунт не створюємо.
+    validate_consents(accepted=data.consents, required=list(ConsentKind))
+
     # ===================== VALIDATE LANGUAGES =====================
     # Не передані мови й рівень беруться з .env; користувач змінить їх у профілі.
     await validate_languages(
@@ -113,9 +127,13 @@ async def register_user(
             )
         )
 
-        # ===================== CREATE DEFAULT COMPANION (ELSA) =====================
+        # ===================== CREATE DEFAULT COMPANION =====================
         # У тій самій транзакції: користувача без активного персонажа не буває.
         await create_default_companion(db, user_id=user.id)
+
+        # ===================== SAVE CONSENTS =====================
+        # Теж у тій самій транзакції: акаунта без доказу згод не буде.
+        await ConsentRepository(db).add_current(user_id=user.id, kinds=list(ConsentKind))
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
@@ -219,3 +237,39 @@ async def update_profile(
 
     # ===================== RETURN UPDATED USER =====================
     return user.model_copy(update=changes)
+
+
+async def delete_account(
+    db: AsyncSession, *, redis: Redis, user: UserRead, password: str
+) -> None:
+    """Назавжди видаляє акаунт і всі дані користувача: чати з повідомленнями, словник,
+    персонажів, статистику, сесії на всіх пристроях. Одна транзакція: або все, або нічого.
+    Невірний пароль -> WrongPassword, нічого не змінюється."""
+    # ========================== DELETE ACCOUNT ==========================
+
+    # ===================== VERIFY PASSWORD =====================
+    credentials = await UserRepository(db).get_password_by_email(email=user.email)
+    if credentials is None or not verify_password(password, credentials.password):
+        raise WrongPassword
+
+    # ===================== LOCK USER =====================
+    # Поки видаляємо, паралельний запит не створить нову сесію чи кімнату користувача.
+    await UserRepository(db).lock(user_id=user.id)
+
+    # ===================== REMEMBER SESSIONS (FOR REDIS) =====================
+    session_ids = await SessionRepository(db).get_ids_by_user_id(user_id=user.id)
+
+    # ===================== DELETE ROOMS WITH MESSAGES =====================
+    # Кімнати не належать користувачу напряму, каскад від users їх не зачепить.
+    # Кімнату, де є ще хтось, лишаємо: зникнуть тільки повідомлення цього користувача.
+    room_ids = await RoomMemberRepository(db).get_sole_room_ids(user_id=user.id)
+    await RoomRepository(db).delete_many(room_ids=room_ids)
+
+    # ===================== DELETE USER (DB CASCADES THE REST) =====================
+    await UserRepository(db).delete(user_id=user.id)
+    await db.commit()
+
+    # ===================== DROP SESSIONS AND USER FROM REDIS =====================
+    # Без цього інші пристрої лишалися б авторизованими з кешу.
+    await SessionRedisRepository(redis).delete_many(session_ids=session_ids)
+    await UserRedisRepository(redis).delete(user_id=user.id)

@@ -7,7 +7,7 @@ import { addDays, daysBetween, getStats, isoDate, STATS_MAX_DAYS, statsErrorText
 
 // Кольори рядів (перевірена категоріальна пара: розрізняються й при порушеннях кольорозору).
 const YOU = '#257de0'
-const ELSA = '#f47230'
+const AI_COLOR = '#f47230'
 const HANDS_FREE = '#6a4ce2'
 
 const PRESETS = [7, 30, 90] as const
@@ -140,25 +140,25 @@ function Report({ stats }: { stats: UserStats }) {
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Ваших реплік" value={stats.totals.user_messages} swatch={YOU} />
-        <Tile label="Відповідей Ельзи" value={stats.totals.assistant_messages} swatch={ELSA} />
+        <Tile label="Відповідей AI" value={stats.totals.assistant_messages} swatch={AI_COLOR} />
         <Tile label="У режимі розмови" value={formatMinutes(stats.totals.hands_free_seconds)} swatch={HANDS_FREE} />
         <Tile label="Активних днів" value={`${activeDays} з ${stats.days.length}`} />
       </div>
 
       <Card
         title="Репліки по днях"
-        subtitle={replies ? `Разом ${replies}: ви та Ельза` : 'За цей період розмов не було'}
+        subtitle={replies ? `Разом ${replies}: ви та AI` : 'За цей період розмов не було'}
         legend={[
           { name: 'Ви', color: YOU },
-          { name: 'Ельза', color: ELSA },
+          { name: 'AI', color: AI_COLOR },
         ]}
       >
         <BarChart
-          title="Репліки по днях: ви та Ельза"
+          title="Репліки по днях: ви та AI"
           dates={dates}
           series={[
             { name: 'Ви', color: YOU, values: stats.days.map((d) => d.user_messages) },
-            { name: 'Ельза', color: ELSA, values: stats.days.map((d) => d.assistant_messages) },
+            { name: 'AI', color: AI_COLOR, values: stats.days.map((d) => d.assistant_messages) },
           ]}
           format={(n) => String(Math.round(n))}
         />
@@ -188,7 +188,7 @@ function Report({ stats }: { stats: UserStats }) {
               <tr>
                 <th className="px-4 py-2 font-medium sm:px-5">День</th>
                 <th className="px-2 py-2 text-right font-medium">Ви</th>
-                <th className="px-2 py-2 text-right font-medium">Ельза</th>
+                <th className="px-2 py-2 text-right font-medium">AI</th>
                 <th className="px-4 py-2 text-right font-medium sm:px-5">Розмова</th>
               </tr>
             </thead>

@@ -1,4 +1,4 @@
-import { ApiError, apiGet, apiPatch, NetworkError } from '../../lib/api'
+import { ApiError, apiGet, apiPatch, apiPost, NetworkError } from '../../lib/api'
 import type { Level, User } from '../auth/api'
 
 // Мова з таблиці languages. can_target / can_native: чи можна обрати в цій ролі.
@@ -29,6 +29,17 @@ export function profileErrorText(err: unknown): string {
     return 'Цю мову зараз не можна обрати'
   }
   return 'Не вдалося зберегти, спробуйте ще раз'
+}
+
+// Назавжди видаляє акаунт з усіма даними й завершує всі сесії. Невірний пароль: 403.
+export function deleteAccount(password: string) {
+  return apiPost<null>('/users/me/delete', { password })
+}
+
+export function deleteAccountErrorText(err: unknown): string {
+  if (err instanceof NetworkError) return 'Немає зв’язку із сервером'
+  if (err instanceof ApiError && err.status === 403) return 'Неправильний пароль'
+  return 'Не вдалося видалити акаунт, спробуйте ще раз'
 }
 
 // Рівні CEFR з короткими поясненнями для списку.

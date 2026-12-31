@@ -1,7 +1,7 @@
-import { ApiError, apiGet, apiPatch, apiPost, NetworkError } from '../../lib/api'
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, NetworkError } from '../../lib/api'
 import { limitReached, limitText } from '../plans/api'
 
-// Як Ельза тренує слова зі словника в цьому чаті: не тренує / найслабші / позначені галочкою.
+// Як персонаж тренує слова зі словника в цьому чаті: не тренує / найслабші / позначені галочкою.
 export type VocabMode = 'off' | 'auto' | 'manual'
 export type Room = { id: number; title: string; vocab_mode: VocabMode; created_at: string }
 export type Message = {
@@ -22,6 +22,15 @@ export function listRooms() {
 
 export function createRoom(title: string) {
   return apiPost<Room>('/rooms', { title })
+}
+
+// Видаляє чат з усіма повідомленнями. 404 = його вже немає (видалили в іншій вкладці), це теж успіх.
+export async function deleteRoom(roomId: number) {
+  try {
+    await apiDelete(`/rooms/${roomId}`)
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 404)) throw err
+  }
 }
 
 export function getRoom(roomId: number) {

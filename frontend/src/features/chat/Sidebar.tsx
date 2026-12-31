@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { BookIcon, CardsIcon, ChartIcon, ChatIcon, CloseIcon, CrownIcon, LogoIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon, UsersIcon } from '../../components/icons'
+import { BookIcon, CardsIcon, ChartIcon, CloseIcon, CrownIcon, LogoIcon, LogoutIcon, PlusIcon, SettingsIcon, SpinnerIcon, UsersIcon } from '../../components/icons'
 import { Link } from '../../components/Link'
 import type { User } from '../auth/api'
 import { createRoom, errorText, LIMITS, type Room } from './api'
+import { RoomItem } from './RoomItem'
 
 type Props = {
   user: User
@@ -16,11 +17,10 @@ type Props = {
   companionsActive: boolean
   dueCount: number | null
   onRoomCreated: (room: Room) => void
+  onRoomDeleted: (roomId: number) => void
   onLogout: () => void
   className?: string
 }
-
-const dateFormat = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short' })
 
 export function Sidebar({
   user,
@@ -34,6 +34,7 @@ export function Sidebar({
   companionsActive,
   dueCount,
   onRoomCreated,
+  onRoomDeleted,
   onLogout,
   className = '',
 }: Props) {
@@ -162,32 +163,14 @@ export function Sidebar({
           <p className="px-2 py-3 text-sm text-slate-400">Поки що порожньо. Створіть перший чат.</p>
         ) : (
           <ul className="space-y-0.5">
-            {rooms.map((room) => {
-              const active = room.id === activeRoomId
-              return (
-                <li key={room.id}>
-                  <Link
-                    href={`/chats/${room.id}`}
-                    aria-current={active ? 'page' : undefined}
-                    className={`group flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition ${
-                      active ? 'bg-indigo-50 text-indigo-900' : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span
-                      className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
-                        active ? 'bg-white text-indigo-600 shadow-sm' : 'bg-slate-100 text-slate-500 group-hover:bg-white'
-                      }`}
-                    >
-                      <ChatIcon className="size-[18px]" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{room.title}</span>
-                      <span className="block text-xs text-slate-400">{dateFormat.format(new Date(room.created_at))}</span>
-                    </span>
-                  </Link>
-                </li>
-              )
-            })}
+            {rooms.map((room) => (
+              <RoomItem
+                key={room.id}
+                room={room}
+                active={room.id === activeRoomId}
+                onDeleted={() => onRoomDeleted(room.id)}
+              />
+            ))}
           </ul>
         )}
       </nav>

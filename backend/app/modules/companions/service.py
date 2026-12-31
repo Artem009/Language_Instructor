@@ -9,8 +9,8 @@ from app.modules.users.repository import UserRepository
 
 # Ім'я персонажа, якщо його не вказали при створенні: за статтю.
 DEFAULT_COMPANION_NAMES = {
-    CompanionGender.FEMALE: "Elsa",
-    CompanionGender.MALE: "Leo",
+    CompanionGender.FEMALE: "Mariana",
+    CompanionGender.MALE: "Adrian",
 }
 
 # Голос персонажа, якщо його не вказали: за статтю (tts_voices.code).
@@ -51,7 +51,7 @@ class LastCompanion(Exception):
 
 
 async def create_default_companion(db: AsyncSession, *, user_id: int) -> CompanionRead:
-    """Створює користувачу активного персонажа за замовчуванням (Ельза, характер friend).
+    """Створює користувачу активного персонажа за замовчуванням (Mariana, характер friend).
     Без commit: викликається в транзакції реєстрації."""
     # ========================== CREATE DEFAULT COMPANION ==========================
 

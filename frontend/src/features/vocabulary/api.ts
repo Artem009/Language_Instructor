@@ -56,7 +56,7 @@ export function vocabularyErrorText(err: unknown): string {
 
 export const WORDS_PAGE = 50
 
-// Сторінка словника, нові слова спершу. active = лише ті, що тренуємо з Ельзою.
+// Сторінка словника, нові слова спершу. active = лише ті, що тренуємо в розмові.
 export function listWords({ active, offset }: { active: boolean; offset: number }) {
   const q = new URLSearchParams({ limit: String(WORDS_PAGE), offset: String(offset) })
   if (active) q.set('is_active', 'true')

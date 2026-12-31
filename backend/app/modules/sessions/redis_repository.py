@@ -36,3 +36,8 @@ class SessionRedisRepository:
 
     async def delete(self, *, session_id: uuid.UUID) -> None:
         await self.redis.delete(self._key(session_id))
+
+    async def delete_many(self, *, session_ids: list[uuid.UUID]) -> None:
+        """Видаляє ключі кількох сесій однією командою (порожній список = нічого)."""
+        if session_ids:
+            await self.redis.delete(*(self._key(sid) for sid in session_ids))

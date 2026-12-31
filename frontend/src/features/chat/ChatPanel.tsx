@@ -455,6 +455,10 @@ export function ChatPanel({ roomId, targetLanguage }: { roomId: number; targetLa
             </div>
             <p className="font-medium text-slate-700">Тут поки тихо</p>
             <p className="mt-1 max-w-xs text-sm text-slate-500">Напишіть перше повідомлення {languageBy(targetLanguage)}. Помилятися можна!</p>
+            <p className="mt-5 max-w-xs rounded-xl bg-white px-4 py-3 text-xs leading-relaxed text-slate-500 ring-1 ring-slate-200">
+              Вам відповідає AI, а не людина. Не пишіть і не кажіть паролів, номерів карток і документів, відомостей про здоров’я та даних
+              інших людей.
+            </p>
           </div>
         ) : (
           <ul className="mx-auto flex max-w-3xl flex-col gap-3">
@@ -1026,7 +1030,15 @@ function Composer({
             {busy ? <SpinnerIcon className="size-5 animate-spin" /> : <SendIcon className="size-5" />}
           </button>
         </div>
-        <p className="mt-1.5 flex justify-center gap-3 text-center text-[11px] text-slate-400">
+        {/* Завжди на видноті: людина має знати, що говорить з AI. */}
+        <p className="mt-1.5 text-center text-[11px] text-slate-500">
+          Це AI, він може помилятися. Не діліться{' '}
+          <a href="/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-slate-700">
+            чутливими даними
+          </a>
+          .
+        </p>
+        <p className="mt-0.5 flex justify-center gap-3 text-center text-[11px] text-slate-400">
           {left !== null && !exhausted && (
             <span className={left <= 5 ? 'font-medium text-amber-700' : undefined}>
               Сьогодні ще {left} з {quota!.limit} повідомлень

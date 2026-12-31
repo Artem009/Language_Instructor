@@ -38,7 +38,7 @@ class Companion(Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    # Ім'я персонажа, підставляється в промпт ("Elsa")
+    # Ім'я персонажа, підставляється в промпт ("Mariana")
     name: Mapped[str] = mapped_column(String(50))
     gender: Mapped[str] = mapped_column(
         String(16), server_default=CompanionGender.FEMALE.value
